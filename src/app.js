@@ -358,12 +358,14 @@ function viewUniforms() {
 
 /* ---------- input ---------- */
 const ptrs = new Map();
+// finger contact diameter in css px (0 when the browser doesn't report it, e.g. most iPhones)
+const contact = (e) => { const w = +e.width || 0, h = +e.height || 0; return w > 1 && h > 1 ? Math.sqrt(w * h) : 0; };
 let gesture = null, strokeId = null, strokeInfo = null;
 const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 function beginStroke(e) {
   const [cx, cy] = local(e), [sx, sy] = toSim(cx, cy);
   const pen = e.pointerType === 'pen';
-  brush = new Brush(eng, strokeCfg(pen), sx, sy, e.timeStamp || performance.now(), pen ? e.pressure : -1);
+  brush = new Brush(eng, strokeCfg(pen), sx, sy, e.timeStamp || performance.now(), pen ? e.pressure : -1, e.pointerType === 'touch' ? contact(e) : 0);
   strokeId = e.pointerId; strokeInfo = { t: performance.now(), x: cx, y: cy, moved: 0 };
   hideToast(true);
   kick();
@@ -402,6 +404,7 @@ canvas.addEventListener('pointermove', (e) => {
       const cx = ev.clientX - r.left, cy = ev.clientY - r.top, [sx, sy] = toSim(cx, cy);
       let t = ev.timeStamp || e.timeStamp;
       if (evs.length > 1 && evs[0].timeStamp === evs[evs.length - 1].timeStamp) t = lastT0 + (e.timeStamp - lastT0) * (i + 1) / evs.length;
+      if (ev.pointerType === 'touch') brush.touchSize(contact(ev));
       brush.add(sx, sy, t, ev.pointerType === 'pen' ? ev.pressure : -1);
     });
     strokeInfo.moved = Math.max(strokeInfo.moved, Math.hypot(x - strokeInfo.x, y - strokeInfo.y));
@@ -806,6 +809,7 @@ const TIP_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M4 18c4-1 7-4 9-9l
 $('tips').innerHTML = [
   ['ゆっくり書くと太く', '筆を押しつけたように太く濃くなり、墨がじわっとにじみます。'],
   ['速く払うとかすれる', '勢いよく払うと細くなり、毛先がかすれます。墨が少ないほどかすれます。'],
+  ['長く押さえると太く', '筆を止めて押さえるほど、筆が紙に沈んで線が太くなります。動かすと少しずつ戻ります。マウスならボタンを押したまま止めます。'],
   ['止めて待つと墨だまり', '筆を止めたままにすると墨が紙に吸われて、にじみが広がります。'],
   ['止め・はね・払い', '止めてから離すと丸く止まり、動かしながら離すと払いになります。'],
   ['二本指でタップすると取り消し', '三本指タップでやり直し。二本指で広げると拡大、動かすと移動します。パソコンでは ⌘Z / Ctrl+Z で取り消し、⌘ を押しながらスクロールで拡大します。'],

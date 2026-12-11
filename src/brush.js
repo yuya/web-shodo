@@ -1,6 +1,8 @@
 /* ============================================================
    筆 — turns pointer samples into brush segments
    pressure from the pen, or from hand speed (slow = pressed, fast = light)
+   押し込み: holding still presses the brush down (finger, mouse button, pen alike);
+   it eases off as the brush travels. A finger's contact size adds to it where the device reports it.
    起筆: the tip lands first and spreads; 止め / はらい / はね from the lift
    ============================================================ */
 function crPoint(P0, P1, P2, P3, s) {
@@ -13,9 +15,10 @@ function crPoint(P0, P1, P2, P3, s) {
 }
 
 class Brush {
-  constructor(eng, c, x, y, t, pr) {
+  constructor(eng, c, x, y, t, pr, area) {
     this.e = eng; this.c = c;
     this.pts = [{ x, y, t, p: pr }];
+    this.press = 0.3; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
     this.k = 0; this.tProc = t; this.t0 = t;
     this.pos = [x, y]; this.p = 0; this.v = 0; this.L = c.load0 ?? 1; this.arc = 0; this.still = 0;
     this.rPrev = c.R * c.tip; this.dPrev = 0; this.dir = [0.8, 0.6];
@@ -23,6 +26,12 @@ class Brush {
     this.sbuf = new Float32Array(16 * 128); this.sn = 0;
     eng.beginStroke({ A: c.A, dens: c.dens, wet: c.wet, wk: c.wk, tau: c.tau, lanes: c.lanes, rough: c.rough, aniso: c.aniso, angle: c.angle, seed: c.seed });
     if (c.dropChance > 0 && c.rand() < c.dropChance) this._drop();
+  }
+  // contact diameter (css px) relative to how the finger first landed; 1 when the device gives none
+  touchSize(d) {
+    if (!(d > 1)) return;
+    if (this.areaN < 4) { this.area0 = this.areaN ? Math.min(this.area0 || d, d) : d; this.areaN++; return; }
+    if (this.area0 > 1) this.areaK = clamp(d / this.area0, 0.7, 1.7);
   }
   add(x, y, t, pr) {
     const last = this.pts[this.pts.length - 1];
@@ -74,6 +83,9 @@ class Brush {
     this.v += (vCss - this.v) * (1 - Math.exp(-dt / 0.03));
     if (len > 1e-3) this.dir = [dx / len, dy / len];
     this.still = this.v < 30 ? this.still + dt : Math.max(0, this.still - dt * 4);
+    // 押し込み: builds while held still (full in ~0.9 s), released by distance travelled and speed
+    if (this.v < 30) this.press = Math.min(1, this.press + dt / 0.9);
+    else this.press *= Math.exp(-len / (c.R * 12 + 1) - dt * smooth(400, 1800, this.v) * 2);
     if (lift) this.p = lift.p;
     else {
       let pt;
@@ -82,7 +94,8 @@ class Brush {
       pt *= 0.16 + 0.84 * smooth(0, 95, this.tProc - this.t0);
       this.p += (pt - this.p) * (1 - Math.exp(-dt / 0.028));
     }
-    const r = c.R * (c.tip * Math.min(1, this.p * 5) + (1 - c.tip) * Math.pow(this.p, 1.15)) * (1 + 0.14 * smooth(0.15, 1.6, this.still));
+    const pressK = (0.8 + 0.6 * this.press) * Math.pow(this.areaK, 0.8);
+    const r = c.R * (c.tip * Math.min(1, this.p * 5) + (1 - c.tip) * Math.pow(this.p, 1.15)) * pressK;
     const dry = clamp(c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.62, 0.03, this.L)) + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
     const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p);
     const mm2 = (2 * r * len + Math.PI * r * r * dt * 2.2) / (c.ppm * c.ppm);
