@@ -25,13 +25,14 @@ const BRUSHES = [
   { id: 'huge', name: '極太', R: 26, tip: 0.14, aniso: 1.3, cap: 52, lanes: 0.85, splat: 1.0, drop: 1.0, icon: 4.4 },
   { id: 'ultra', name: '超極太', R: 50, tip: 0.15, aniso: 1.25, cap: 50, lanes: 0.7, splat: 1.1, drop: 1.1, icon: 6 },
 ];
-/* 16 steps: log-spaced from 1.2 mm radius up to step 10 (as before), then a gentler climb to 28 mm
-   so 極太 / 超極太 stay big without swallowing the sheet; zones carry the names */
-const STEPS = 16, R_MIN = 1.2, R_MAX = 28, R_KNEE = 1.2 * Math.pow(50 / 1.2, 9 / 15);
+/* 16 steps: log-spaced from 1.5 mm radius up to step 9 (11.2 mm), then a gentler climb to 28 mm
+   so 極太 / 超極太 stay big without swallowing the sheet; zones carry the names.
+   Default step 8 = 8.8 mm. */
+const STEPS = 16, R_MIN = 1.2 * Math.pow(50 / 1.2, 1 / 15), R_MAX = 28, R_KNEE = 1.2 * Math.pow(50 / 1.2, 9 / 15);
 const ZONES = [['細筆', 1, 3], ['中筆', 4, 6], ['太筆', 7, 10], ['極太', 11, 13], ['超極太', 14, 16]];
-const stepR = (i) => i <= 10 ? R_MIN * Math.pow(50 / R_MIN, (i - 1) / (STEPS - 1)) : R_KNEE * Math.pow(R_MAX / R_KNEE, (i - 10) / (STEPS - 10));
+const stepR = (i) => i <= 9 ? 1.2 * Math.pow(50 / 1.2, i / 15) : R_KNEE * Math.pow(R_MAX / R_KNEE, (i - 9) / (STEPS - 9));
 const zoneOf = (i) => ZONES.find(z => i >= z[1] && i <= z[2]) || ZONES[2];
-const KEY_STEPS = [2, 6, 9, 13, 16];
+const KEY_STEPS = [2, 5, 8, 12, 16];
 function brushAt(i) {
   const r = stepR(i), L = Math.log(r);
   let a = BRUSHES[0], b = BRUSHES[BRUSHES.length - 1];
@@ -50,7 +51,7 @@ const GFONTS = {
 };
 let serverFonts = new Set();
 const fontReady = (key) => !!GFONTS[key] && (!GFONTS[key].server || serverFonts.has(GFONTS[key].server));
-const DEF = { v: 1, bstep: 9, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: false, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, tipsSeen: false };
+const DEF = { v: 2, bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, tipsSeen: false };
 
 const KEY = 'kakizome.v1';
 let S;
@@ -60,6 +61,8 @@ S.guide = Object.assign({}, DEF.guide, (S && S.guide) || {});
 if (!PAPERS[S.paper]) S.paper = 'hanshi';
 if (!(S.bstep >= 1 && S.bstep <= STEPS)) S.bstep = ({ fine: 2, mid: 6, big: 9, huge: 13 })[S.brush] || 9;
 S.bstep = Math.round(S.bstep);
+// v1 → v2: the size scale moved down one step (step 8 is now what 9 was), and 払い補助 became the default
+if ((S.v || 1) < 2) { S.bstep = clamp(S.bstep - 1, 1, STEPS); S.harai = true; S.v = 2; }
 if (!GFONTS[S.guide.font]) S.guide.font = 'kaisho';
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
 
