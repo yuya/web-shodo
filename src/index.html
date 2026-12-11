@@ -265,6 +265,12 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       <div class="r"><label for="sKasure">かすれ</label><div class="sl"><span>少</span><input type="range" id="sKasure" min="0" max="1" step="0.01"><span>多</span></div></div>
       <div class="r"><label for="sBleed">にじみ</label><div class="sl"><span>少</span><input type="range" id="sBleed" min="0" max="1" step="0.01"><span>多</span></div></div>
     </div>
+    <p class="gh">補正</p>
+    <div class="grp">
+      <div class="r"><span id="sStabL">手ぶれ補正</span><div class="seg sm" id="sStab" role="radiogroup" aria-labelledby="sStabL"></div></div>
+      <div class="r"><span id="sHaraiL">払い補助</span><button class="sw2" role="switch" id="sHarai" aria-labelledby="sHaraiL"></button></div>
+    </div>
+    <p class="foot">手ぶれ補正は指の細かい揺れをならして、曲線をなめらかにします。強いほど筆が指を少し遅れて追います。払い補助は、軽く払っても先まで細く抜けるようにします。</p>
     <p class="gh">墨の動き</p>
     <div class="grp">
       <div class="r"><span id="sSplL">勢いよく払うと飛び散る</span><button class="sw2" role="switch" id="sSplatter" aria-labelledby="sSplL"></button></div>

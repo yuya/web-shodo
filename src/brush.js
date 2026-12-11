@@ -168,13 +168,15 @@ class Brush {
     if (t - last.t > 70) vx = vy = 0;
     const sp = Math.hypot(vx, vy), spCss = sp / c.simPerCss;
     const dt = 1 / 240;
-    if (spCss > 150 && pts.length > 2) {
+    // 払い補助 (option): a gentler flick still counts as はらい, and the tail runs longer and tapers slower
+    const H = c.harai ? { thr: 90, T: 0.2, vk: 0.09, pk: 0.05 } : { thr: 150, T: 0.12, vk: 0.05, pk: 0.024 };
+    if (spCss > H.thr && pts.length > 2) {
       // はらい: the hand travels on while the brush leaves the paper
       const p0 = Math.max(this.p, 0.05), ux = vx / sp, uy = vy / sp;
       let x = this.pos[0], y = this.pos[1], p = p0, T = 0;
-      while (T < 0.12 && p > 0.025) {
-        const k = Math.exp(-dt / 0.05); vx *= k; vy *= k;
-        x += vx * dt; y += vy * dt; p *= Math.exp(-dt / 0.024);
+      while (T < H.T && p > 0.025) {
+        const k = Math.exp(-dt / H.vk); vx *= k; vy *= k;
+        x += vx * dt; y += vy * dt; p *= Math.exp(-dt / H.pk);
         this._sub(x, y, dt, -1, { p, prog: 1 - p / p0 });
         T += dt;
       }

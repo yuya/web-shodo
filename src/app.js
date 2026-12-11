@@ -50,7 +50,7 @@ const GFONTS = {
 };
 let serverFonts = new Set();
 const fontReady = (key) => !!GFONTS[key] && (!GFONTS[key].server || serverFonts.has(GFONTS[key].server));
-const DEF = { v: 1, bstep: 9, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, tipsSeen: false };
+const DEF = { v: 1, bstep: 9, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: false, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, tipsSeen: false };
 
 const KEY = 'kakizome.v1';
 let S;
@@ -111,7 +111,7 @@ function strokeCfg(pen) {
     splat: S.splatter ? B.splat * (0.3 + 1.4 * S.amount) : 0,
     dropChance: S.drops ? B.drop * (0.03 + 0.07 * S.amount) : 0,
     A, dens, wet: A.map(v => v * dens * 0.6), wetK: 0.6, wk: 4.2, tau: 0.0018,
-    load0: clamp(0.42 + 0.95 * S.amount, 0.42, 1),
+    load0: clamp(0.42 + 0.95 * S.amount, 0.42, 1), harai: !!S.harai,
     ppm: eng.ppm, simPerCss: eng.W / view.rect.w, pen, rand, seed: rand() * 100,
   };
 }
@@ -338,6 +338,7 @@ function frame() {
   const now = performance.now();
   if (!lastT) lastT = now - STEP * 1000;
   acc += Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  if (brush && stab) stabAdvance(now);
   if (brush) brush.update(now, false);
   let n = 0;
   while (acc >= STEP && n < 3) { eng.step(rand, scratch); acc -= STEP; n++; }
@@ -364,22 +365,58 @@ const ptrs = new Map();
 const contact = (e) => { const w = +e.width || 0, h = +e.height || 0; return w > 1 && h > 1 ? Math.sqrt(w * h) : 0; };
 let gesture = null, strokeId = null, strokeInfo = null;
 const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+/* 手ぶれ補正 (option): the brush trails the finger like a weight on a short spring, so tremor is
+   filtered out and curves come out round. It keeps catching up while the finger rests, and on lift
+   it carries on at the finger's own speed, so a flick still ends in a はらい and a stop in a 止め. */
+const STAB_TAU = { off: 0, low: 0.03, mid: 0.06, high: 0.11 };
+let stab = null;
+function stabFeed(sx, sy, t, pr) {
+  if (!stab) { brush.add(sx, sy, t, pr); return; }
+  stabAdvance(t);
+  stab.tx = sx; stab.ty = sy; stab.pr = pr;
+  stab.raw.push([sx, sy, t]); if (stab.raw.length > 24) stab.raw.shift();
+}
+function stabAdvance(t) {
+  while (stab.t < t - 0.5) {
+    const dt = Math.min(8, t - stab.t); stab.t += dt;
+    const k = 1 - Math.exp(-dt / 1000 / stab.tau);
+    stab.x += (stab.tx - stab.x) * k; stab.y += (stab.ty - stab.y) * k;
+    brush.add(stab.x, stab.y, stab.t, stab.pr);
+  }
+}
+function stabFinish(t) {
+  stabAdvance(t);
+  const r = stab.raw, last = r[r.length - 1] || [stab.tx, stab.ty, t];
+  let j = r.length - 1; while (j > 0 && last[2] - r[j - 1][2] < 45) j--;
+  const a = r[Math.max(0, j)] || last, dtv = Math.max(8, last[2] - a[2]);
+  const v = Math.hypot(last[0] - a[0], last[1] - a[1]) / dtv * 1000, vCss = t - last[2] > 70 ? 0 : v / (eng.W / view.rect.w);
+  const d = Math.hypot(stab.tx - stab.x, stab.ty - stab.y);
+  if (vCss > 150 && d > 0.5) {
+    // still moving: run on to where the finger left, at its speed
+    const n = Math.max(1, Math.ceil(d / Math.max(1, v * 0.008))), ux = (stab.tx - stab.x) / n, uy = (stab.ty - stab.y) / n;
+    for (let i = 0; i < n; i++) { stab.x += ux; stab.y += uy; stab.t += d / n / v * 1000; brush.add(stab.x, stab.y, stab.t, stab.pr); }
+  } else stabAdvance(stab.t + stab.tau * 4000); // settle onto it
+  return stab.t;
+}
 function beginStroke(e) {
   const [cx, cy] = local(e), [sx, sy] = toSim(cx, cy);
-  const pen = e.pointerType === 'pen';
-  brush = new Brush(eng, strokeCfg(pen), sx, sy, e.timeStamp || performance.now(), pen ? e.pressure : -1, e.pointerType === 'touch' ? contact(e) : 0);
+  const pen = e.pointerType === 'pen', t0 = e.timeStamp || performance.now();
+  brush = new Brush(eng, strokeCfg(pen), sx, sy, t0, pen ? e.pressure : -1, e.pointerType === 'touch' ? contact(e) : 0);
+  const tau = STAB_TAU[S.stab] || 0;
+  stab = tau ? { x: sx, y: sy, tx: sx, ty: sy, t: t0, tau, pr: pen ? e.pressure : -1, raw: [[sx, sy, t0]] } : null;
   strokeId = e.pointerId; strokeInfo = { t: performance.now(), x: cx, y: cy, moved: 0 };
   hideToast(true);
   kick();
 }
 function endStroke(t) {
   if (!brush) return;
+  if (stab) { t = stabFinish(t); stab = null; }
   brush.end(t); brush = null; strokeId = null; sheetChanged = true;
   updateUndo(); kick();
 }
 function cancelStroke() {
   if (!brush) return;
-  brush = null; strokeId = null; eng.cancelRecord(); updateUndo(); kick();
+  brush = null; stab = null; strokeId = null; eng.cancelRecord(); updateUndo(); kick();
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (!eng || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -407,7 +444,7 @@ canvas.addEventListener('pointermove', (e) => {
       let t = ev.timeStamp || e.timeStamp;
       if (evs.length > 1 && evs[0].timeStamp === evs[evs.length - 1].timeStamp) t = lastT0 + (e.timeStamp - lastT0) * (i + 1) / evs.length;
       if (ev.pointerType === 'touch') brush.touchSize(contact(ev));
-      brush.add(sx, sy, t, ev.pointerType === 'pen' ? ev.pressure : -1);
+      stabFeed(sx, sy, t, ev.pointerType === 'pen' ? ev.pressure : -1);
     });
     strokeInfo.moved = Math.max(strokeInfo.moved, Math.hypot(x - strokeInfo.x, y - strokeInfo.y));
     kick();
@@ -618,6 +655,8 @@ slider('sDensity', () => S.density, v => { S.density = v; save(); });
 slider('sAmount', () => S.amount, v => { S.amount = v; save(); });
 slider('sKasure', () => S.kasure, v => { S.kasure = v; save(); });
 slider('sBleed', () => S.bleed, v => { S.bleed = v; save(); applySim(); });
+segment('sStab', [['off', 'なし'], ['low', '弱'], ['mid', '中'], ['high', '強']], () => S.stab || 'off', v => { S.stab = v; save(); });
+toggle('sHarai', () => S.harai, v => { S.harai = v; save(); });
 toggle('sSplatter', () => S.splatter, v => { S.splatter = v; save(); });
 toggle('sDrops', () => S.drops, v => { S.drops = v; save(); });
 toggle('sVertical', () => S.vertical, v => { S.vertical = v; save(); if (eng) eng.setVertical(v); });

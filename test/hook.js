@@ -7,6 +7,21 @@ window.__kz = {
   paper(id) { S.paper = id; setupPaper(); },
   steps(n) { for (let i = 0; i < n; i++) eng.step(rand, scratch); },
   // pts: [[cssX, cssY, tMs], ...] relative to the stage; tUp: release time
+  // like stroke(), but through the 手ぶれ補正 path (pts: [cssX, cssY, tMs])
+  stabStroke(pts, mode) {
+    const T0 = 1e7 + Math.random() * 1e5, P = (p) => toSim(p[0], p[1]);
+    const [sx, sy] = P(pts[0]);
+    brush = new Brush(eng, strokeCfg(false), sx, sy, T0, -1, 0);
+    const tau = STAB_TAU[mode] || 0;
+    stab = tau ? { x: sx, y: sy, tx: sx, ty: sy, t: T0, tau, pr: -1, raw: [[sx, sy, T0]] } : null;
+    let k = 1; const tEnd = pts[pts.length - 1][2];
+    for (let tv = 0; tv <= tEnd; tv += 1000 / 60) {
+      while (k < pts.length && pts[k][2] <= tv) { const [x, y] = P(pts[k]); stabFeed(x, y, T0 + pts[k][2], -1); k++; }
+      if (stab) stabAdvance(T0 + tv);
+      brush.update(T0 + tv, false); eng.step(rand, scratch);
+    }
+    endStroke(T0 + tEnd);
+  },
   stroke(pts, tUp, opt) {
     opt = opt || {};
     const T0 = 1e7 + Math.random() * 1e5;
