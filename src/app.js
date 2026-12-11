@@ -382,7 +382,7 @@ function doRedo() { if (brush) return; if (eng.redo()) { updateUndo(); kick(); }
 $('undoBtn').addEventListener('click', doUndo);
 $('redoBtn').addEventListener('click', doRedo);
 document.addEventListener('keydown', (e) => {
-  if (!eng || e.target.closest('input')) return;
+  if (!eng || e.target.closest('input, textarea, select')) return;
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); }
   else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); }
@@ -519,7 +519,9 @@ $('gText').addEventListener('input', (e) => {
   if (v.includes('\n') && S.guide.wrap !== 'manual') { S.guide.wrap = 'manual'; wrapPaint(); }
   S.guide.text = v; save(); chipsPaint(); guideSoon(); });
 $('gName').addEventListener('input', (e) => { S.guide.name = e.target.value; save(); guideSoon(); });
-document.querySelectorAll('.field').forEach(f => f.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); }));
+// one-line fields close the keyboard on Enter; the お手本 textarea keeps Enter for line breaks.
+// Skip while the IME is composing (the Enter that confirms 変換 must not count).
+document.querySelectorAll('input.field').forEach(f => f.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) e.target.blur(); }));
 chipsPaint();
 
 slider('sDensity', () => S.density, v => { S.density = v; save(); });
