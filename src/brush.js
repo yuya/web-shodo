@@ -18,7 +18,7 @@ class Brush {
   constructor(eng, c, x, y, t, pr, area) {
     this.e = eng; this.c = c;
     this.pts = [{ x, y, t, p: pr }];
-    this.press = 0.3; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
+    this.press = 0.3; this.anc = [x, y]; this.hold = 0; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
     this.k = 0; this.tProc = t; this.t0 = t;
     this.pos = [x, y]; this.p = 0; this.v = 0; this.L = c.load0 ?? 1; this.arc = 0; this.still = 0;
     this.rPrev = c.R * c.tip; this.dPrev = 0; this.dir = [0.8, 0.6];
@@ -83,14 +83,19 @@ class Brush {
     this.v += (vCss - this.v) * (1 - Math.exp(-dt / 0.03));
     if (len > 1e-3) this.dir = [dx / len, dy / len];
     this.still = this.v < 30 ? this.still + dt : Math.max(0, this.still - dt * 4);
-    // 押し込み: builds while held still (full in ~0.9 s), released by distance travelled and speed
-    if (this.v < 30) this.press = Math.min(1, this.press + dt / 0.9);
-    else this.press *= Math.exp(-len / (c.R * 12 + 1) - dt * smooth(400, 1800, this.v) * 2);
+    // 押し込み: builds while the brush stays put (a finger always wobbles a little, so "put" means
+    // within ~4 css px of where it settled), full in ~0.9 s; released only by distance travelled,
+    // so a 溜め before a はらい carries into the sweep and tapers along it
+    if (Math.hypot(x1 - this.anc[0], y1 - this.anc[1]) > 4 * c.simPerCss) { this.anc[0] = x1; this.anc[1] = y1; this.hold = 0; }
+    else this.hold += dt;
+    if (this.hold > 0.06) this.press = Math.min(1, this.press + dt / 0.9);
+    else this.press *= Math.exp(-len / (c.R * 10 + 1));
     if (lift) this.p = lift.p;
     else {
       let pt;
       if (c.pen && penP >= 0) pt = Math.pow(clamp(penP, 0, 1), 0.85) * (1 - 0.2 * smooth(300, 2000, this.v));
       else pt = 1 - 0.64 * smooth(60, 1500, this.v);
+      pt += (1 - pt) * 0.85 * this.press; // a pressed-down brush doesn't thin out just because the hand speeds up
       pt *= 0.16 + 0.84 * smooth(0, 95, this.tProc - this.t0);
       this.p += (pt - this.p) * (1 - Math.exp(-dt / 0.028));
     }
