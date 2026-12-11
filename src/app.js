@@ -25,10 +25,11 @@ const BRUSHES = [
   { id: 'huge', name: '極太', R: 26, tip: 0.14, aniso: 1.3, cap: 52, lanes: 0.85, splat: 1.0, drop: 1.0, icon: 4.4 },
   { id: 'ultra', name: '超極太', R: 50, tip: 0.15, aniso: 1.25, cap: 50, lanes: 0.7, splat: 1.1, drop: 1.1, icon: 6 },
 ];
-/* 16 steps, log-spaced 1.2 mm → 50 mm radius; zones carry the names */
-const STEPS = 16, R_MIN = 1.2, R_MAX = 50;
+/* 16 steps: log-spaced from 1.2 mm radius up to step 10 (as before), then a gentler climb to 28 mm
+   so 極太 / 超極太 stay big without swallowing the sheet; zones carry the names */
+const STEPS = 16, R_MIN = 1.2, R_MAX = 28, R_KNEE = 1.2 * Math.pow(50 / 1.2, 9 / 15);
 const ZONES = [['細筆', 1, 3], ['中筆', 4, 6], ['太筆', 7, 10], ['極太', 11, 13], ['超極太', 14, 16]];
-const stepR = (i) => R_MIN * Math.pow(R_MAX / R_MIN, (i - 1) / (STEPS - 1));
+const stepR = (i) => i <= 10 ? R_MIN * Math.pow(50 / R_MIN, (i - 1) / (STEPS - 1)) : R_KNEE * Math.pow(R_MAX / R_KNEE, (i - 10) / (STEPS - 10));
 const zoneOf = (i) => ZONES.find(z => i >= z[1] && i <= z[2]) || ZONES[2];
 const KEY_STEPS = [2, 6, 9, 13, 16];
 function brushAt(i) {
