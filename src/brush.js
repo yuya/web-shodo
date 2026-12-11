@@ -18,7 +18,7 @@ class Brush {
   constructor(eng, c, x, y, t, pr, area) {
     this.e = eng; this.c = c;
     this.pts = [{ x, y, t, p: pr }];
-    this.press = 0.3; this.anc = [x, y]; this.hold = 0; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
+    this.press = 0.35; this.anc = [x, y]; this.hold = 0; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
     this.k = 0; this.tProc = t; this.t0 = t;
     this.pos = [x, y]; this.p = 0; this.v = 0; this.L = c.load0 ?? 1; this.arc = 0; this.still = 0;
     this.rPrev = c.R * c.tip; this.dPrev = 0; this.dir = [0.8, 0.6];
@@ -95,11 +95,11 @@ class Brush {
       let pt;
       if (c.pen && penP >= 0) pt = Math.pow(clamp(penP, 0, 1), 0.85) * (1 - 0.2 * smooth(300, 2000, this.v));
       else pt = 1 - 0.64 * smooth(60, 1500, this.v);
-      pt += (1 - pt) * 0.85 * this.press; // a pressed-down brush doesn't thin out just because the hand speeds up
+      pt += (1 - pt) * 0.6 * this.press; // a pressed-down brush doesn't thin out just because the hand speeds up
       pt *= 0.16 + 0.84 * smooth(0, 95, this.tProc - this.t0);
       this.p += (pt - this.p) * (1 - Math.exp(-dt / 0.028));
     }
-    const pressK = (0.78 + 0.8 * this.press) * Math.pow(this.areaK, 0.8);
+    const pressK = (0.88 + 0.32 * this.press) * Math.pow(this.areaK, 0.8);
     const r = c.R * (c.tip * Math.min(1, this.p * 5) + (1 - c.tip) * Math.pow(this.p, 1.15)) * pressK;
     const dry = clamp(c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.62, 0.03, this.L)) + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
     const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p);
