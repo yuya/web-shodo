@@ -99,11 +99,13 @@ function simParams() {
     dripThr: 1.75, gridAbs: 0.009, dripVol: 1.0, dripSpeed: 24, dripLoss: 0.5, wetK: 0.6,
   };
 }
+/* the brush touches as a slanted ellipse (tip toward the upper left, as a brush is held), so the
+   width depends a little on direction: kept mild (long:short ≈ 1.4) so 右払い and 左払い feel alike */
 function strokeCfg(pen) {
   const B = brushAt(S.bstep), Rmm = B.R;
   const A = inkA(), dens = 0.1 + 0.9 * Math.pow(S.density, 1.35), dilute = 1 + 0.9 * (1 - S.density);
   return {
-    R: Rmm * eng.ppm, tip: B.tip, aniso: B.aniso, angle: 0.6, cap: B.cap * Rmm * Rmm * (0.45 + 1.1 * S.amount),
+    R: Rmm * eng.ppm, tip: B.tip, aniso: 1 + (B.aniso - 1) * 0.4, angle: 0.6, cap: B.cap * Rmm * Rmm * (0.45 + 1.1 * S.amount),
     lanes: clamp(2 * Rmm * B.lanes, 6, 90), rough: (0.25 + 0.016 * Rmm) * eng.ppm,
     flow: (0.7 + 0.6 * S.amount) * dilute, kas: 0.3 + 1.4 * S.kasure,
     splat: S.splatter ? B.splat * (0.3 + 1.4 * S.amount) : 0,
