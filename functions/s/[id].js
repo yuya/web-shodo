@@ -1,0 +1,74 @@
+// GET /s/<id> — the shared page. Crawlers (X, LINE, Slack, Discord…) read the
+// og:image here; people see the work and a button to write their own.
+
+const ID = /^[A-Za-z0-9]{10}$/;
+
+export async function onRequestGet({ params, env, request }) {
+  const { id } = params;
+  if (!env.SHODO || !ID.test(id)) return notFound();
+  const head = await env.SHODO.head(`s/${id}/og.jpg`);
+  if (!head) return notFound();
+
+  const origin = env.PUBLIC_ORIGIN || new URL(request.url).origin;
+  const page = `${origin}/s/${id}`;
+  const og = `${origin}/i/${id}/og.jpg`;
+  const img = `${origin}/i/${id}/img.jpg`;
+  const title = 'Web書道 — 書き初め';
+  const desc = '指やペンで、本物の墨のようににじむ書き初め。あなたも一筆どうぞ。';
+
+  const html = `<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>${title}</title>
+<meta name="description" content="${desc}">
+<link rel="canonical" href="${page}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Web書道">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${desc}">
+<meta property="og:url" content="${page}">
+<meta property="og:image" content="${og}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Web書道で書いた作品">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${desc}">
+<meta name="twitter:image" content="${og}">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@5.3.3/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@5.3.3/700.css">
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f7;--label:#000;--label-2:rgba(60,60,67,.73);--accent:#c03c26;font-family:"LINE Seed JP",-apple-system,"Hiragino Sans",sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--label:#fff;--label-2:rgba(235,235,245,.6);--accent:#c8422c}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;background:var(--bg);color:var(--label);display:flex;flex-direction:column;align-items:center;padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
+h1{font-weight:700;font-size:22px;margin:4px 0 16px;align-self:stretch;max-width:560px;margin-inline:auto}
+img{display:block;width:100%;max-width:560px;height:auto;max-height:72dvh;object-fit:contain;box-shadow:0 6px 24px rgba(0,0,0,.18);background:#f6f3ec}
+a{display:flex;align-items:center;justify-content:center;width:100%;max-width:560px;min-height:50px;margin-top:20px;border-radius:14px;background:var(--accent);color:#fff;font-weight:700;font-size:17px;text-decoration:none}
+p{color:var(--label-2);font-size:13px;margin:12px 0 0}
+</style>
+</head>
+<body>
+<h1>Web書道</h1>
+<img src="${img}" alt="Web書道で書いた作品">
+<a href="/">自分も書いてみる</a>
+<p>指やペンで書ける書き初め</p>
+</body>
+</html>`;
+  return new Response(html, {
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'public, max-age=300',
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}
+
+function notFound() {
+  return new Response('<!doctype html><meta charset="utf-8"><title>見つかりません</title><p style="font-family:sans-serif;padding:24px">この作品は見つかりませんでした。<a href="/">Web書道へ</a></p>', {
+    status: 404,
+    headers: { 'content-type': 'text/html; charset=utf-8' },
+  });
+}

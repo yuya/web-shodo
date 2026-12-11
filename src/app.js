@@ -1,0 +1,697 @@
+/* ============================================================
+   app — paper, view, input, tools, sheets
+   ============================================================ */
+const PAPERS = {
+  hanshi: { id: 'hanshi', name: '半紙', w: 243, h: 333, rgb: [246, 243, 235], fib: 0.3, theta: 1.0, absorb: 1.0, laid: 1, border: 0, note: '半紙 24.3 × 33.3 cm。2〜4文字に。' },
+  kakizome: { id: 'kakizome', name: '書初', w: 260, h: 780, rgb: [247, 245, 240], fib: 0.3, theta: 1.0, absorb: 1.0, laid: 1, border: 0, note: '書き初め用紙 26 × 78 cm。4〜6文字と名前に。' },
+  shikishi: { id: 'shikishi', name: '色紙', w: 242, h: 272, rgb: [250, 247, 240], fib: 0.12, theta: 1.45, absorb: 0.62, laid: 0, border: 1, note: '金縁の色紙 24.2 × 27.2 cm。にじみにくい紙です。' },
+};
+for (const k in PAPERS) PAPERS[k].paperLin = PAPERS[k].rgb.map(srgbToLin);
+const INKS = [
+  { id: 'sumi', name: '墨', A: [5.0, 5.2, 5.6] },
+  { id: 'aozumi', name: '青墨', A: [5.8, 5.35, 4.75] },
+  { id: 'chazumi', name: '茶墨', A: [3.8, 4.55, 5.9] },
+  { id: 'shu', name: '朱', A: [0.2, 3.0, 3.7] },
+  { id: 'beni', name: '紅', A: [0.5, 4.6, 2.6] },
+  { id: 'ai', name: '藍', A: [4.2, 3.25, 1.8] },
+  { id: 'murasaki', name: '紫', A: [2.2, 3.66, 1.55] },
+  { id: 'midori', name: '緑', A: [3.7, 1.7, 2.3] },
+];
+/* brush anchors: params are interpolated in log-radius between these */
+const BRUSHES = [
+  { id: 'fine', name: '細筆', R: 1.6, tip: 0.2, aniso: 1.25, cap: 75, lanes: 2.6, splat: 0, drop: 0, icon: 0.7 },
+  { id: 'mid', name: '中筆', R: 4.4, tip: 0.15, aniso: 1.38, cap: 65, lanes: 1.8, splat: 0.35, drop: 0.3, icon: 1.5 },
+  { id: 'big', name: '太筆', R: 9.5, tip: 0.12, aniso: 1.45, cap: 58, lanes: 1.25, splat: 0.75, drop: 0.6, icon: 2.6 },
+  { id: 'huge', name: '極太', R: 26, tip: 0.14, aniso: 1.3, cap: 52, lanes: 0.85, splat: 1.0, drop: 1.0, icon: 4.4 },
+  { id: 'ultra', name: '超極太', R: 50, tip: 0.15, aniso: 1.25, cap: 50, lanes: 0.7, splat: 1.1, drop: 1.1, icon: 6 },
+];
+/* 16 steps, log-spaced 1.2 mm → 50 mm radius; zones carry the names */
+const STEPS = 16, R_MIN = 1.2, R_MAX = 50;
+const ZONES = [['細筆', 1, 3], ['中筆', 4, 6], ['太筆', 7, 10], ['極太', 11, 13], ['超極太', 14, 16]];
+const stepR = (i) => R_MIN * Math.pow(R_MAX / R_MIN, (i - 1) / (STEPS - 1));
+const zoneOf = (i) => ZONES.find(z => i >= z[1] && i <= z[2]) || ZONES[2];
+const KEY_STEPS = [2, 6, 9, 13, 16];
+function brushAt(i) {
+  const r = stepR(i), L = Math.log(r);
+  let a = BRUSHES[0], b = BRUSHES[BRUSHES.length - 1];
+  for (let k = 0; k < BRUSHES.length - 1; k++) if (r <= BRUSHES[k + 1].R) { a = BRUSHES[k]; b = BRUSHES[k + 1]; break; }
+  const t = clamp((L - Math.log(a.R)) / (Math.log(b.R) - Math.log(a.R)), 0, 1), m = (u, v) => u + (v - u) * t;
+  return { R: r, name: zoneOf(i)[0], tip: m(a.tip, b.tip), aniso: m(a.aniso, b.aniso), cap: m(a.cap, b.cap), lanes: m(a.lanes, b.lanes), splat: m(a.splat, b.splat), drop: m(a.drop, b.drop) };
+}
+const WORDS = ['迎春', '希望', '初日の出', '夢', '挑戦', '笑門来福', '飛躍', '謹賀新年'];
+const GFONTS = {
+  kaisho: { label: '楷書', family: 'Yuji Syuku', pkg: 'yuji-syuku@5.3.2' },
+  gyosho: { label: '行書', family: 'Yuji Mai', pkg: 'yuji-mai@5.3.2' },
+  kofu: { label: '古風', family: 'Yuji Boku', pkg: 'yuji-boku@5.3.2' },
+};
+const DEF = { v: 1, bstep: 9, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, tipsSeen: false };
+
+const KEY = 'kakizome.v1';
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
+S = Object.assign({}, DEF, S || {});
+S.guide = Object.assign({}, DEF.guide, (S && S.guide) || {});
+if (!PAPERS[S.paper]) S.paper = 'hanshi';
+if (!(S.bstep >= 1 && S.bstep <= STEPS)) S.bstep = ({ fine: 2, mid: 6, big: 9, huge: 13 })[S.brush] || 9;
+S.bstep = Math.round(S.bstep);
+if (!GFONTS[S.guide.font]) S.guide.font = 'kaisho';
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
+
+const $ = (id) => document.getElementById(id);
+const stage = $('stage'), canvas = $('ink');
+const coarse = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
+const rand = mulberry((Date.now() ^ 0x5bd1e995) >>> 0);
+const scratch = new Float32Array(16 * 256);
+
+let eng;
+try { eng = new InkEngine(canvas); }
+catch (err) {
+  const d = document.createElement('div'); d.className = 'fail';
+  d.textContent = 'このブラウザでは筆の描画（WebGL2）が使えません。最新の Safari か Chrome でひらいてください。';
+  stage.appendChild(d);
+  console.error(err);
+}
+
+/* ---------- inks ---------- */
+const hexToLin = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255].map(srgbToLin); };
+function inkA() {
+  if (S.ink === 'custom') {
+    const p = PAPERS[S.paper].paperLin, c = hexToLin(S.custom);
+    return c.map((v, i) => clamp(-Math.log(Math.max(v, 0.0035) / p[i]), 0.02, 6));
+  }
+  return (INKS.find(i => i.id === S.ink) || INKS[0]).A;
+}
+function swatchColor(A) { const p = PAPERS.hanshi.paperLin; return `rgb(${A.map((a, i) => linToSrgb(p[i] * Math.exp(-a * 0.82))).join(',')})`; }
+
+/* ---------- engine parameters ---------- */
+function simParams() {
+  const k = PAPERS[S.paper], b = S.bleed;
+  return {
+    sub: clamp(Math.round(3 * Math.pow(eng.ppm / 2.8, 2)), 2, 6), flow: 0.11, theta: 0.2 * (1.55 - 1.1 * b) * k.theta, phi: 0.85, phiF: 0.38,
+    abs: 1.1 * k.absorb * (1.25 - 0.5 * b), absMin: 0.12, dep: 0.55, depAbs: 0.25, edge: 6.0,
+    dampGain: 1.6, dampDecay: 0.16, glue: 0.0015, glueTint: [0.22, 0.3, 0.55], grav: 0.012,
+    settle: 3.8, margin: Math.ceil((2 + 10 * b) * eng.ppm / TS), spreadRate: (2 + 4 * b) * eng.ppm, wmax: 2.3,
+    dripThr: 1.75, gridAbs: 0.009, dripVol: 1.0, dripSpeed: 24, dripLoss: 0.5, wetK: 0.6,
+  };
+}
+function strokeCfg(pen) {
+  const B = brushAt(S.bstep), Rmm = B.R;
+  const A = inkA(), dens = 0.1 + 0.9 * Math.pow(S.density, 1.35), dilute = 1 + 0.9 * (1 - S.density);
+  return {
+    R: Rmm * eng.ppm, tip: B.tip, aniso: B.aniso, angle: 0.6, cap: B.cap * Rmm * Rmm * (0.45 + 1.1 * S.amount),
+    lanes: clamp(2 * Rmm * B.lanes, 6, 90), rough: (0.25 + 0.016 * Rmm) * eng.ppm,
+    flow: (0.7 + 0.6 * S.amount) * dilute, kas: 0.3 + 1.4 * S.kasure,
+    splat: S.splatter ? B.splat * (0.3 + 1.4 * S.amount) : 0,
+    dropChance: S.drops ? B.drop * (0.03 + 0.07 * S.amount) : 0,
+    A, dens, wet: A.map(v => v * dens * 0.6), wetK: 0.6, wk: 4.2, tau: 0.0018,
+    load0: clamp(0.42 + 0.95 * S.amount, 0.42, 1),
+    ppm: eng.ppm, simPerCss: eng.W / view.rect.w, pen, rand, seed: rand() * 100,
+  };
+}
+
+/* ---------- paper + view ---------- */
+const view = { z: 1, px: 0, py: 0, rect: { x: 0, y: 0, w: 1, h: 1 }, sw: 1, sh: 1, dpr: 1, bg: [0.89, 0.89, 0.93] };
+let needDraw = true;
+function setupPaper() {
+  const k = PAPERS[S.paper];
+  const budget = coarse ? 1.0e6 : 2.1e6;
+  let ppm = coarse ? 2.8 : 4.0;
+  ppm = Math.min(ppm, Math.sqrt(budget / (k.w * k.h)));
+  eng.setup(k, ppm, { seed: (rand() * 1e9) | 0, undoMB: coarse ? 96 : 320 });
+  eng.params = simParams();
+  eng.setVertical(S.vertical);
+  view.z = 1; view.px = view.py = 0;
+  layout();
+  drawGuide();
+  updateUndo();
+}
+function layout() {
+  const r = stage.getBoundingClientRect();
+  view.sw = r.width; view.sh = r.height;
+  view.dpr = Math.min(window.devicePixelRatio || 1, coarse ? 2 : 2.5);
+  const W = Math.max(1, Math.round(r.width * view.dpr)), H = Math.max(1, Math.round(r.height * view.dpr));
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  placePaper();
+}
+function placePaper() {
+  if (!eng || !eng.kind) return;
+  const k = eng.kind, m = view.sw < 600 ? 14 : 28;
+  const fit = Math.max(0.1, Math.min((view.sw - 2 * m) / k.w, (view.sh - 2 * m) / k.h));
+  const s = fit * view.z, w = k.w * s, h = k.h * s;
+  if (view.z <= 1.001) { view.px = 0; view.py = 0; }
+  const lx = Math.max(0, (w - view.sw) / 2 + 60), ly = Math.max(0, (h - view.sh) / 2 + 60);
+  view.px = clamp(view.px, -lx, lx); view.py = clamp(view.py, -ly, ly);
+  view.rect = { x: view.sw / 2 + view.px - w / 2, y: view.sh / 2 + view.py - h / 2, w, h, s, fit };
+  $('fitBtn').hidden = view.z <= 1.01;
+  needDraw = true; kick();
+}
+function readBg() {
+  let c = (getComputedStyle(document.documentElement).getPropertyValue('--desk').trim() || '#f2f2f7').toLowerCase();
+  if (/^#[0-9a-f]{3}$/.test(c)) c = '#' + c.slice(1).split('').map(ch => ch + ch).join('');
+  view.bg = /^#[0-9a-f]{6}$/.test(c) ? hexToLin(c) : [0.89, 0.89, 0.93];
+  view.dark = view.bg[0] < 0.2;
+  needDraw = true; kick();
+}
+const toSim = (cx, cy) => [(cx - view.rect.x) / view.rect.w * eng.W, (cy - view.rect.y) / view.rect.h * eng.H];
+
+/* ---------- お手本 (seen through the paper) ---------- */
+const fontCss = {};
+function ensureFont(key) {
+  const f = GFONTS[key];
+  if (!fontCss[key]) fontCss[key] = new Promise((res) => {
+    const l = document.createElement('link'); l.rel = 'stylesheet';
+    l.href = `https://cdn.jsdelivr.net/npm/@fontsource/${f.pkg}/400.css`;
+    l.onload = l.onerror = () => res();
+    document.head.appendChild(l);
+    setTimeout(res, 5000);
+  });
+  return f;
+}
+let guideTicket = 0;
+async function drawGuide() {
+  if (!eng || !eng.kind) return;
+  const g = S.guide, f = ensureFont(g.font), ticket = ++guideTicket;
+  const lines = (g.text || '').split('\n').map(l => Array.from(l.replace(/\s+/g, ''))).filter(l => l.length);
+  const text = lines.flat(), name = Array.from((g.name || '').replace(/\s+/g, ''));
+  if (g.show && (text.length || name.length)) {
+    try {
+      await fontCss[g.font];
+      await Promise.race([document.fonts.load(`400 64px "${f.family}"`, text.concat(name).join('') || '永'), new Promise(r => setTimeout(r, 4000))]);
+    } catch (e) { /* fallback face */ }
+  }
+  if (ticket !== guideTicket || !eng.kind) return;
+  const k = eng.kind, GW = eng.GW, GH = eng.GH, sc = GW / k.w;
+  const cv = drawGuide.cv || (drawGuide.cv = document.createElement('canvas'));
+  cv.width = GW; cv.height = GH;
+  const x = cv.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, GW, GH);
+  x.globalCompositeOperation = 'lighter';
+  const fam = `"${f.family}","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif`;
+  const top = k.h * 0.075, bot = k.h * 0.925, hasName = name.length > 0;
+  const left = k.w * (hasName ? 0.25 : 0.08), right = k.w * 0.93;
+  const n = text.length;
+  // columns (縦書きの行): 'one' = all in one, 'manual' = split where the user typed a newline, 'auto' = balanced
+  let colsArr;
+  if (g.wrap === 'one') colsArr = [text];
+  else if (g.wrap === 'manual' && lines.length > 1) colsArr = lines.slice(0, 5);
+  else {
+    let c = 1;
+    if (k.id === 'kakizome') c = n <= 6 ? 1 : 2;
+    else c = n <= 3 ? 1 : n <= 8 ? 2 : 3;
+    const pp = Math.max(1, Math.ceil(n / c));
+    colsArr = []; for (let i = 0; i < n; i += pp) colsArr.push(text.slice(i, i + pp));
+  }
+  if (!colsArr.length) colsArr = [[]];
+  const cols = colsArr.length;
+  const per = Math.max(1, ...colsArr.map(c => c.length)), cellH = (bot - top) / per, cellW = (right - left) / cols;
+  const lift = k.h * 0.01; // optical centre: just above the middle
+  const zoom = clamp(+g.size || 1, 0.5, 1.3);
+  const fs = Math.min(cellH * 0.9, cellW * 0.9) * zoom;
+  const glyph = (ch, cx, cy, size) => {
+    x.save(); x.translate(cx * sc, cy * sc);
+    if ('ー〜～－…‥—―'.includes(ch)) x.rotate(Math.PI / 2);
+    if ('、。，．'.includes(ch)) x.translate(size * sc * 0.32, -size * sc * 0.3);
+    x.font = `400 ${size * sc}px ${fam}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+    // centre the actual ink box of the glyph (font em-boxes sit low in the Yuji faces)
+    const m = x.measureText(ch), a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent;
+    const oy = (isFinite(a) && isFinite(d) && a + d > 0) ? (a - d) / 2 : size * sc * 0.35;
+    x.fillText(ch, 0, oy);
+    x.restore();
+  };
+  if (g.show) {
+    x.fillStyle = '#f00';
+    colsArr.forEach((col, c) => col.forEach((ch, r) => {
+      const cxm = right - cellW * (c + 0.5), cym = top + cellH * (r + 0.5) - lift;
+      glyph(ch, cxm, cym, fs);
+    }));
+    if (hasName) {
+      const ny0 = k.h * (k.id === 'kakizome' ? 0.6 : 0.5), avail = bot - ny0;
+      const ns = Math.min(k.w * 0.1, avail / name.length * 0.95, fs / zoom * 0.42);
+      const nx = k.w * 0.12, start = bot - ns * name.length;
+      name.forEach((ch, i) => glyph(ch, nx, start + ns * (i + 0.5), ns));
+    }
+    if (g.grid) {
+      x.strokeStyle = '#0f0'; x.lineWidth = Math.max(1, sc * 0.45);
+      for (let c = 0; c < cols; c++) for (let r = 0; r < per; r++) {
+        const x0 = right - cellW * (c + 1), y0 = top + cellH * r;
+        x.strokeRect(x0 * sc, y0 * sc, cellW * sc, cellH * sc);
+        x.setLineDash([sc * 2, sc * 2]);
+        x.beginPath(); x.moveTo((x0 + cellW / 2) * sc, y0 * sc); x.lineTo((x0 + cellW / 2) * sc, (y0 + cellH) * sc);
+        x.moveTo(x0 * sc, (y0 + cellH / 2) * sc); x.lineTo((x0 + cellW) * sc, (y0 + cellH / 2) * sc); x.stroke();
+        x.setLineDash([]);
+      }
+    }
+  }
+  eng.setGuide(cv);
+  needDraw = true; kick();
+}
+
+/* ---------- frame loop ---------- */
+let raf = 0, lastT = 0, acc = 0, brush = null, frozen = false;
+function kick() { if (!raf && eng && !frozen) raf = requestAnimationFrame(frame); }
+function frame() {
+  raf = 0;
+  if (frozen) return;
+  const now = performance.now();
+  if (!lastT) lastT = now - STEP * 1000;
+  acc += Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  if (brush) brush.update(now, false);
+  let n = 0;
+  while (acc >= STEP && n < 3) { eng.step(rand, scratch); acc -= STEP; n++; }
+  if (n === 3) acc = Math.min(acc, STEP);
+  if (eng.dirty || needDraw) { eng.render(viewUniforms(), 0); needDraw = false; }
+  if (brush || eng.isBusy()) kick(); else { lastT = 0; acc = 0; }
+}
+function viewUniforms() {
+  const g = S.guide, d = view.dpr, r = view.rect;
+  return {
+    rect: [r.x * d, r.y * d, r.w * d, r.h * d], bg: view.bg, shadow: view.dark ? 0.0 : 0.16,
+    guide: g.show ? g.opacity : 0, grid: g.show && g.grid ? g.opacity * 0.55 : 0,
+    guideTint: g.color === 'shu' ? [0.98, 0.42, 0.3] : [0.42, 0.42, 0.44],
+  };
+}
+
+/* ---------- input ---------- */
+const ptrs = new Map();
+let gesture = null, strokeId = null, strokeInfo = null;
+const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+function beginStroke(e) {
+  const [cx, cy] = local(e), [sx, sy] = toSim(cx, cy);
+  const pen = e.pointerType === 'pen';
+  brush = new Brush(eng, strokeCfg(pen), sx, sy, e.timeStamp || performance.now(), pen ? e.pressure : -1);
+  strokeId = e.pointerId; strokeInfo = { t: performance.now(), x: cx, y: cy, moved: 0 };
+  hideToast(true);
+  kick();
+}
+function endStroke(t) {
+  if (!brush) return;
+  brush.end(t); brush = null; strokeId = null;
+  updateUndo(); kick();
+}
+function cancelStroke() {
+  if (!brush) return;
+  brush = null; strokeId = null; eng.cancelRecord(); updateUndo(); kick();
+}
+canvas.addEventListener('pointerdown', (e) => {
+  if (!eng || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  e.preventDefault();
+  try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+  const [x, y] = local(e);
+  ptrs.set(e.pointerId, { x, y, x0: x, y0: y });
+  if (ptrs.size === 1 && !gesture) { beginStroke(e); return; }
+  if (ptrs.size >= 2) {
+    // a second finger right after the first: it was a gesture, not a stroke
+    if (brush && strokeInfo && performance.now() - strokeInfo.t < 220 && strokeInfo.moved < 14) cancelStroke();
+    if (!brush && !gesture) startGesture();
+    else if (gesture) { gesture.count = Math.max(gesture.count, ptrs.size); resetGestureBase(); }
+  }
+}, { passive: false });
+canvas.addEventListener('pointermove', (e) => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  const [x, y] = local(e); p.x = x; p.y = y;
+  if (e.pointerId === strokeId && brush) {
+    const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    const evs = list.length ? list : [e];
+    const r = canvas.getBoundingClientRect(), lastT0 = brush.pts[brush.pts.length - 1].t;
+    evs.forEach((ev, i) => {
+      const cx = ev.clientX - r.left, cy = ev.clientY - r.top, [sx, sy] = toSim(cx, cy);
+      let t = ev.timeStamp || e.timeStamp;
+      if (evs.length > 1 && evs[0].timeStamp === evs[evs.length - 1].timeStamp) t = lastT0 + (e.timeStamp - lastT0) * (i + 1) / evs.length;
+      brush.add(sx, sy, t, ev.pointerType === 'pen' ? ev.pressure : -1);
+    });
+    strokeInfo.moved = Math.max(strokeInfo.moved, Math.hypot(x - strokeInfo.x, y - strokeInfo.y));
+    kick();
+  } else if (gesture) moveGesture();
+});
+const up = (e) => {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (e.pointerId === strokeId) { if (e.type === 'pointercancel') cancelStroke(); else endStroke(e.timeStamp || performance.now()); }
+  if (gesture && ptrs.size === 0) endGesture();
+  else if (gesture) resetGestureBase();
+};
+canvas.addEventListener('pointerup', up);
+canvas.addEventListener('pointercancel', up);
+canvas.addEventListener('lostpointercapture', (e) => { if (ptrs.has(e.pointerId)) up(e); });
+canvas.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+function centroid() { let x = 0, y = 0; for (const p of ptrs.values()) { x += p.x; y += p.y; } return [x / ptrs.size, y / ptrs.size]; }
+function spread() { const a = [...ptrs.values()]; return a.length < 2 ? 1 : Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
+function startGesture() { gesture = { t: performance.now(), count: ptrs.size, travel: 0 }; resetGestureBase(); }
+function resetGestureBase() {
+  const [mx, my] = centroid();
+  Object.assign(gesture, { m0: [mx, my], d0: spread(), z0: view.z, u: [(mx - view.rect.x) / view.rect.s, (my - view.rect.y) / view.rect.s] });
+}
+function moveGesture() {
+  const g = gesture, [mx, my] = centroid();
+  g.travel = Math.max(g.travel, Math.hypot(mx - g.m0[0], my - g.m0[1]), Math.abs(spread() - g.d0));
+  if (g.travel < 8 && performance.now() - g.t < 250) return;
+  view.z = clamp(g.z0 * (ptrs.size >= 2 ? spread() / g.d0 : 1), 1, 8);
+  const s = view.rect.fit * view.z, w = eng.kind.w * s, h = eng.kind.h * s;
+  view.px = mx - g.u[0] * s + w / 2 - view.sw / 2; view.py = my - g.u[1] * s + h / 2 - view.sh / 2;
+  placePaper();
+}
+function endGesture() {
+  const g = gesture; gesture = null;
+  if (g.travel < 10 && performance.now() - g.t < 350) {
+    if (g.count >= 3) { if (eng.redo()) { toast('やり直しました'); updateUndo(); kick(); } }
+    else if (g.count === 2) { if (eng.undo()) { toast('一画取り消しました'); updateUndo(); kick(); } }
+  }
+}
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const [mx, my] = local(e);
+  if (e.ctrlKey || e.metaKey) {
+    const u = [(mx - view.rect.x) / view.rect.s, (my - view.rect.y) / view.rect.s];
+    view.z = clamp(view.z * Math.exp(-e.deltaY * 0.01), 1, 8);
+    const s = view.rect.fit * view.z;
+    view.px = mx - u[0] * s + eng.kind.w * s / 2 - view.sw / 2; view.py = my - u[1] * s + eng.kind.h * s / 2 - view.sh / 2;
+  } else if (view.z > 1) { view.px -= e.deltaX; view.py -= e.deltaY; }
+  placePaper();
+}, { passive: false });
+$('fitBtn').addEventListener('click', () => { view.z = 1; placePaper(); });
+
+/* ---------- undo / redo ---------- */
+function updateUndo() {
+  $('undoBtn').disabled = !eng || !eng.canUndo();
+  $('redoBtn').disabled = !eng || !eng.canRedo();
+}
+function doUndo() { if (brush) return; if (eng.undo()) { updateUndo(); kick(); } }
+function doRedo() { if (brush) return; if (eng.redo()) { updateUndo(); kick(); } }
+$('undoBtn').addEventListener('click', doUndo);
+$('redoBtn').addEventListener('click', doRedo);
+document.addEventListener('keydown', (e) => {
+  if (!eng || e.target.closest('input')) return;
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); }
+  else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); }
+  else if (!mod && /^[1-5]$/.test(e.key) && !openSheet) { S.bstep = KEY_STEPS[+e.key - 1]; save(); renderDock(); }
+  else if (e.key === 'Escape') { if (alertOpen) closeAlert(false); else if (openSheet) closeSheet(); else closeMenu(); }
+});
+
+/* ---------- dock ---------- */
+function renderDock() {
+  paintBrush();
+  const inks = $('inks');
+  inks.innerHTML = INKS.map(i => `<button class="sw" role="radio" aria-checked="${i.id === S.ink}" aria-label="${i.name}" title="${i.name}" data-i="${i.id}" style="--c:${swatchColor(i.A)}"><i></i></button>`).join('')
+    + `<label class="sw custom${S.ink === 'custom' ? ' picked' : ''}" role="radio" aria-checked="${S.ink === 'custom'}" aria-label="好きな色" title="好きな色" style="--c:${S.custom}"><i></i><input type="color" id="customInk" value="${S.custom}" aria-label="好きな色を選ぶ"></label>`;
+  const k = PAPERS[S.paper], b = brushAt(S.bstep), ink = INKS.find(x => x.id === S.ink);
+  $('sub').textContent = `${k.name} · ${b.name} · ${ink ? ink.name : '好きな色'}`;
+  const sel = inks.querySelector('[aria-checked=true]');
+  if (sel && sel.scrollIntoView && renderDock.ready) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  renderDock.ready = true;
+}
+function paintBrush() {
+  const el = $('bSize'), z = zoneOf(S.bstep), r = stepR(S.bstep);
+  el.value = S.bstep; el.style.setProperty('--p', ((S.bstep - 1) / (STEPS - 1) * 100) + '%');
+  el.setAttribute('aria-valuetext', `${z[0]}（${S.bstep}／${STEPS}）`);
+  $('bName').textContent = z[0]; $('bStep').textContent = `${S.bstep}／${STEPS}`;
+  const d = 6 + 30 * Math.log(r / R_MIN) / Math.log(R_MAX / R_MIN);
+  $('bDot').style.setProperty('--d', d.toFixed(1) + 'px');
+  $('bZones').querySelectorAll('span').forEach((s, i) => s.classList.toggle('on', ZONES[i] === z));
+  const sub = $('sub'); if (sub) { const k = PAPERS[S.paper], ink = INKS.find(x => x.id === S.ink); sub.textContent = `${k.name} · ${z[0]} · ${ink ? ink.name : '好きな色'}`; }
+}
+(function buildBrushSlider() {
+  const el = $('bSize'); el.min = 1; el.max = STEPS; el.step = 1;
+  // zone labels centred on their range; boundaries drawn as ticks
+  const pos = (v) => (v - 1) / (STEPS - 1) * 100;
+  $('bZones').innerHTML = ZONES.map(([n, a, b]) => `<span style="left:${pos((a + b) / 2)}%">${n}</span>`).join('');
+  $('bTicks').innerHTML = ZONES.slice(1).map(([, a]) => `<i style="left:${pos(a - 0.5)}%"></i>`).join('');
+  el.addEventListener('input', () => { S.bstep = +el.value; paintBrush(); });
+  el.addEventListener('change', () => { save(); });
+})();
+$('inks').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; S.ink = b.dataset.i; save(); renderDock(); });
+$('inks').addEventListener('input', (e) => { if (e.target.id !== 'customInk') return; S.custom = e.target.value; S.ink = 'custom'; save(); const l = e.target.parentElement; l.style.setProperty('--c', S.custom); l.classList.add('picked'); $('inks').querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x === l)); $('sub').textContent = `${PAPERS[S.paper].name} · ${zoneOf(S.bstep)[0]} · 好きな色`; });
+$('inks').addEventListener('change', (e) => { if (e.target.id === 'customInk') renderDock(); });
+
+/* ---------- menu ---------- */
+let menuOpen = false;
+function openMenu() {
+  const m = $('menu'), b = $('moreBtn').getBoundingClientRect();
+  m.hidden = false; m.style.top = (b.bottom + 6) + 'px'; m.style.right = Math.max(8, innerWidth - b.right) + 'px';
+  requestAnimationFrame(() => m.classList.add('on'));
+  $('moreBtn').setAttribute('aria-expanded', 'true'); menuOpen = true;
+  m.querySelector('.mi').focus({ preventScroll: true });
+}
+function closeMenu() {
+  if (!menuOpen) return;
+  const m = $('menu'); m.classList.remove('on'); menuOpen = false;
+  $('moreBtn').setAttribute('aria-expanded', 'false');
+  setTimeout(() => { if (!menuOpen) m.hidden = true; }, 220);
+}
+$('moreBtn').addEventListener('click', (e) => { e.stopPropagation(); menuOpen ? closeMenu() : openMenu(); });
+document.addEventListener('pointerdown', (e) => { if (menuOpen && !e.target.closest('#menu') && !e.target.closest('#moreBtn')) closeMenu(); }, true);
+$('miSave').addEventListener('click', () => { closeMenu(); openSave(); });
+$('miHelp').addEventListener('click', () => { closeMenu(); showSheet('helpSheet'); });
+$('miNew').addEventListener('click', () => { closeMenu(); if (!brush) { eng.clearSheet(); updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); } });
+
+/* ---------- sheets ---------- */
+let openSheet = null, lastFocus = null;
+function showSheet(id) {
+  if (openSheet) closeSheet(true);
+  const sh = $(id), sc = $('scrim');
+  lastFocus = document.activeElement;
+  sh.hidden = false; sc.hidden = false;
+  sh.getBoundingClientRect();
+  sh.classList.add('on'); sc.classList.add('on');
+  openSheet = sh;
+  setTimeout(() => { const f = sh.querySelector('.done'); if (f) f.focus({ preventScroll: true }); }, 60);
+}
+function closeSheet(instant) {
+  const sh = openSheet; if (!sh) return;
+  openSheet = null;
+  sh.classList.remove('on'); $('scrim').classList.remove('on');
+  sh.style.transform = '';
+  const fin = () => { if (openSheet !== sh) sh.hidden = true; if (!openSheet) $('scrim').hidden = true; };
+  instant ? fin() : setTimeout(fin, 380);
+  if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+}
+$('scrim').addEventListener('click', () => closeSheet());
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeSheet()));
+document.querySelectorAll('.sheet').forEach(sh => {
+  // drag the grabber / header down to dismiss
+  const head = sh.querySelector('.sh'), grab = sh.querySelector('.grab');
+  let y0 = null, dy = 0;
+  const down = (e) => { if (e.target.closest('button')) return; y0 = e.clientY; dy = 0; sh.style.transition = 'none'; e.target.setPointerCapture(e.pointerId); };
+  const move = (e) => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; };
+  const upH = () => { if (y0 == null) return; y0 = null; sh.style.transition = ''; if (dy > 90) closeSheet(); else sh.style.transform = ''; };
+  [head, grab].forEach(el => { el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', upH); el.addEventListener('pointercancel', upH); });
+});
+
+/* ---------- controls inside sheets ---------- */
+function segment(id, items, get, set) {
+  const el = $(id);
+  const paint = () => { el.innerHTML = items.map(([v, l]) => `<button role="radio" aria-checked="${get() === v}" data-v="${v}">${l}</button>`).join(''); };
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; set(b.dataset.v); paint(); });
+  paint();
+  return paint;
+}
+function toggle(id, get, set) {
+  const el = $(id), paint = () => el.setAttribute('aria-checked', String(!!get()));
+  el.addEventListener('click', () => { set(!get()); paint(); });
+  paint();
+  return paint;
+}
+function slider(id, get, set) {
+  const el = $(id), paint = () => { el.value = get(); el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%'); };
+  el.addEventListener('input', () => { set(+el.value); el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%'); });
+  paint();
+  return paint;
+}
+const applySim = () => { if (eng && eng.kind) eng.params = simParams(); };
+let guideTimer = 0;
+const guideSoon = () => { clearTimeout(guideTimer); guideTimer = setTimeout(drawGuide, 120); };
+
+toggle('gShow', () => S.guide.show, v => { S.guide.show = v; save(); drawGuide(); });
+toggle('gGrid', () => S.guide.grid, v => { S.guide.grid = v; save(); drawGuide(); });
+const wrapPaint = segment('gWrap', [['auto', '自動'], ['one', '1行'], ['manual', '改行どおり']], () => S.guide.wrap || 'auto', v => { S.guide.wrap = v; save(); drawGuide(); });
+slider('gSize', () => S.guide.size || 1, v => { S.guide.size = v; save(); guideSoon(); });
+slider('gOpacity', () => S.guide.opacity, v => { S.guide.opacity = v; save(); needDraw = true; kick(); });
+segment('gFont', Object.entries(GFONTS).map(([k, f]) => [k, f.label]), () => S.guide.font, v => { S.guide.font = v; save(); drawGuide(); });
+segment('gColor', [['sumi', '墨'], ['shu', '朱']], () => S.guide.color, v => { S.guide.color = v; save(); needDraw = true; kick(); });
+const chipsPaint = () => { $('gChips').innerHTML = WORDS.map(w => `<button class="chip" aria-pressed="${w === S.guide.text}">${w}</button>`).join(''); };
+$('gChips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; S.guide.text = b.textContent; S.guide.show = true; $('gText').value = S.guide.text; $('gShow').setAttribute('aria-checked', 'true'); save(); chipsPaint(); drawGuide(); });
+$('gText').value = S.guide.text; $('gName').value = S.guide.name;
+$('gText').addEventListener('input', (e) => {
+  let v = e.target.value.replace(/\r/g, '');
+  const ls = v.split('\n'); if (ls.length > 5) { v = ls.slice(0, 5).join('\n'); e.target.value = v; }
+  if (v.includes('\n') && S.guide.wrap !== 'manual') { S.guide.wrap = 'manual'; wrapPaint(); }
+  S.guide.text = v; save(); chipsPaint(); guideSoon(); });
+$('gName').addEventListener('input', (e) => { S.guide.name = e.target.value; save(); guideSoon(); });
+document.querySelectorAll('.field').forEach(f => f.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); }));
+chipsPaint();
+
+slider('sDensity', () => S.density, v => { S.density = v; save(); });
+slider('sAmount', () => S.amount, v => { S.amount = v; save(); });
+slider('sKasure', () => S.kasure, v => { S.kasure = v; save(); });
+slider('sBleed', () => S.bleed, v => { S.bleed = v; save(); applySim(); });
+toggle('sSplatter', () => S.splatter, v => { S.splatter = v; save(); });
+toggle('sDrops', () => S.drops, v => { S.drops = v; save(); });
+toggle('sVertical', () => S.vertical, v => { S.vertical = v; save(); if (eng) eng.setVertical(v); });
+const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + ' 紙を変えると、いま書いている作品は消えます。'; };
+const paintPaper = segment('sPaper', Object.values(PAPERS).map(p => [p.id, p.name]), () => S.paper, v => {
+  if (v === S.paper) return;
+  const go = () => { S.paper = v; save(); setupPaper(); renderDock(); paperNote(); paintPaper(); };
+  if (eng && eng.canUndo()) confirmBox(`${PAPERS[v].name}に変えますか？`, 'いまの作品は消えて、取り消しでも戻せません。', '紙を変える').then(ok => { if (ok) go(); else paintPaper(); });
+  else go();
+});
+paperNote();
+$('guideBtn').addEventListener('click', () => showSheet('guideSheet'));
+$('setBtn').addEventListener('click', () => showSheet('setSheet'));
+
+/* ---------- alert ---------- */
+let alertOpen = null;
+function confirmBox(title, msg, yes) {
+  $('aT').textContent = title; $('aM').textContent = msg; $('aYes').textContent = yes;
+  const a = $('alert'); a.classList.add('on'); $('scrim').hidden = false; $('scrim').classList.add('on');
+  setTimeout(() => $('aNo').focus({ preventScroll: true }), 30);
+  return new Promise(res => { alertOpen = res; });
+}
+function closeAlert(v) {
+  const r = alertOpen; alertOpen = null;
+  $('alert').classList.remove('on');
+  if (!openSheet) { $('scrim').classList.remove('on'); setTimeout(() => { if (!openSheet && !alertOpen) $('scrim').hidden = true; }, 300); }
+  if (r) r(v);
+}
+$('aNo').addEventListener('click', () => closeAlert(false));
+$('aYes').addEventListener('click', () => closeAlert(true));
+
+/* ---------- toast ---------- */
+let toastT = 0;
+function toast(msg, ms) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 1600);
+}
+function hideToast(firstStroke) {
+  if (firstStroke && !S.tipsSeen) { S.tipsSeen = true; save(); }
+  clearTimeout(toastT); $('toast').classList.remove('on');
+}
+
+/* ---------- save ---------- */
+let dl = null, blob = null, blobUrl = '';
+try { if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(d => { dl = d; }).catch(() => { dl = null; }); } catch (e) { dl = null; }
+// on our own site (not inside Claude) there is no downloads capability: use a plain <a download>
+const OWN_SITE = !(window.claude && typeof window.claude.use === 'function');
+function workCanvas(sc) {
+  const { w, h, data } = eng.exportPixels(sc);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0);
+  return c;
+}
+const fileStamp = () => { const d = new Date(), pad = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`; };
+async function openSave() {
+  if (!eng || brush) return;
+  showSheet('saveSheet');
+  const go = $('saveGo'), note = $('saveNote'), img = $('prevImg');
+  go.disabled = true; note.textContent = '画像をつくっています…';
+  await new Promise(r => setTimeout(r, 30));
+  const sc = Math.min(coarse ? 1.5 : 2, 4096 / eng.H, 4096 / eng.W);
+  const c = workCanvas(sc), w = c.width, h = c.height;
+  blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  if (blobUrl) URL.revokeObjectURL(blobUrl);
+  blobUrl = URL.createObjectURL(blob); img.src = blobUrl;
+  img.style.aspectRatio = `${w} / ${h}`;
+  needDraw = true; kick();
+  if (dl || OWN_SITE) { go.hidden = false; go.disabled = false; note.textContent = `${w} × ${h} px の PNG。お手本の透かしは写りません。`; }
+  else { go.hidden = true; note.textContent = '画像を長押し（パソコンでは右クリック）して保存できます。お手本の透かしは写りません。'; }
+}
+$('saveGo').addEventListener('click', async () => {
+  if (!blob) return;
+  const name = `web-shodo-${fileStamp()}.png`;
+  if (!dl) { const a = document.createElement('a'); a.href = blobUrl; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('保存しました'); closeSheet(); return; }
+  const go = $('saveGo'); go.disabled = true;
+  try { const r = await dl.save({ filename: name, data: blob }); if (r && r.status === 'saved') toast('保存しました'); closeSheet(); }
+  catch (err) {
+    const code = err && err.code;
+    if (code === 'declined') { /* viewer said no */ }
+    else if (code === 'rate_limited') $('saveNote').textContent = '少し待ってから、もう一度お試しください。';
+    else { go.hidden = true; $('saveNote').textContent = 'ここでは保存できません。画像を長押しして保存してください。'; }
+  }
+  go.disabled = false;
+});
+
+/* ---------- share (own site only: needs the /api endpoints on Cloudflare) ---------- */
+let shareUrl = '', shareOgUrl = '';
+function ogCanvas(work) {
+  // 1200×630 card: the paper centred on a desk tone, small site name in the corner
+  const W = 1200, H = 630, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.fillStyle = '#e8e3d8'; x.fillRect(0, 0, W, H);
+  const pad = 36, s = Math.min((H - 2 * pad) / work.height, (W - 2 * pad - 200) / work.width);
+  const w = work.width * s, h = work.height * s, ox = (W - w) / 2, oy = (H - h) / 2;
+  x.save(); x.shadowColor = 'rgba(60,45,25,.28)'; x.shadowBlur = 24; x.shadowOffsetY = 6;
+  x.fillStyle = '#fff'; x.fillRect(ox, oy, w, h); x.restore();
+  x.imageSmoothingQuality = 'high'; x.drawImage(work, ox, oy, w, h);
+  x.fillStyle = 'rgba(70,60,45,.75)'; x.font = '700 30px "LINE Seed JP",sans-serif'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
+  x.fillText('Web書道', W - 40, H - 36);
+  return c;
+}
+const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
+async function openShare() {
+  if (!eng || brush) return;
+  showSheet('shareSheet');
+  const go = $('shareGo'), cp = $('shareCopy'), note = $('shareNote');
+  go.disabled = cp.disabled = true; shareUrl = '';
+  note.textContent = '共有用の画像をつくっています…';
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    const work = workCanvas(Math.min(1, 2000 / eng.H, 2000 / eng.W) * Math.min(coarse ? 1.5 : 2, 4096 / eng.H, 4096 / eng.W));
+    const og = ogCanvas(work);
+    const [ogB, imgB] = await Promise.all([toBlob(og, 'image/jpeg', 0.88), toBlob(work, 'image/jpeg', 0.9)]);
+    if (shareOgUrl) URL.revokeObjectURL(shareOgUrl);
+    shareOgUrl = URL.createObjectURL(ogB); $('ogImg').src = shareOgUrl;
+    needDraw = true; kick();
+    note.textContent = 'リンクをつくっています…';
+    const fd = new FormData(); fd.append('og', ogB, 'og.jpg'); fd.append('img', imgB, 'img.jpg');
+    const res = await fetch('/api/share', { method: 'POST', body: fd });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.url) throw new Error(j.error || 'upload');
+    shareUrl = j.url;
+    note.textContent = 'リンクを送ると、この画像つきで表示されます。';
+    go.disabled = cp.disabled = false;
+    go.hidden = !navigator.share;
+  } catch (e) {
+    note.textContent = 'リンクをつくれませんでした。通信を確かめて、もう一度お試しください。';
+  }
+}
+$('shareGo').addEventListener('click', async () => {
+  if (!shareUrl) return;
+  try { await navigator.share({ title: 'Web書道', text: '書き初めを書きました', url: shareUrl }); }
+  catch (e) { /* cancelled */ }
+});
+$('shareCopy').addEventListener('click', async () => {
+  if (!shareUrl) return;
+  try { await navigator.clipboard.writeText(shareUrl); toast('リンクをコピーしました'); }
+  catch (e) { $('shareNote').textContent = shareUrl; }
+});
+$('shareBtn').addEventListener('click', openShare);
+if (OWN_SITE && location.protocol !== 'file:') {
+  fetch('/api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.ok) $('shareBtn').hidden = false; }).catch(() => {});
+}
+
+/* ---------- tips ---------- */
+const TIP_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M4 18c4-1 7-4 9-9l2-5 2 1-2 5c-2 5-5 8-11 9z"/></svg>';
+$('tips').innerHTML = [
+  ['ゆっくり書くと太く', '筆を押しつけたように太く濃くなり、墨がじわっとにじみます。'],
+  ['速く払うとかすれる', '勢いよく払うと細くなり、毛先がかすれます。墨が少ないほどかすれます。'],
+  ['止めて待つと墨だまり', '筆を止めたままにすると墨が紙に吸われて、にじみが広がります。'],
+  ['止め・はね・払い', '止めてから離すと丸く止まり、動かしながら離すと払いになります。'],
+  ['二本指でタップすると取り消し', '三本指タップでやり直し。二本指で広げると拡大、動かすと移動します。パソコンでは ⌘Z / Ctrl+Z で取り消し、⌘ を押しながらスクロールで拡大します。'],
+  ['ペンなら筆圧', 'Apple Pencil などのペンでは筆圧で太さが変わります。'],
+].map(([b, t]) => `<li>${TIP_ICON}<span><b>${b}</b><br>${t}</span></li>`).join('');
+
+/* ---------- start ---------- */
+new ResizeObserver(() => { if (eng && eng.kind) layout(); }).observe(stage);
+const mq = matchMedia('(prefers-color-scheme: dark)');
+(mq.addEventListener ? mq.addEventListener('change', readBg) : mq.addListener(readBg));
+new MutationObserver(readBg).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+renderDock();
+if (eng) {
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast('画面を読み込み直してください', 6000); });
+  readBg();
+  setupPaper();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { needDraw = true; kick(); });
+  if (!S.tipsSeen) setTimeout(() => toast('ゆっくり書くと太く、速く払うとかすれます', 5200), 600);
+}
+/*__TEST__*/

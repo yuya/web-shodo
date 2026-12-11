@@ -1,0 +1,172 @@
+/* ============================================================
+   筆 — turns pointer samples into brush segments
+   pressure from the pen, or from hand speed (slow = pressed, fast = light)
+   起筆: the tip lands first and spreads; 止め / はらい / はね from the lift
+   ============================================================ */
+function crPoint(P0, P1, P2, P3, s) {
+  const d = (a, b) => Math.sqrt(Math.hypot(b.x - a.x, b.y - a.y)) || 1e-3;
+  const t1 = d(P0, P1), t2 = t1 + d(P1, P2), t3 = t2 + d(P2, P3), t = t1 + s * (t2 - t1);
+  const L = (A, B, ta, tb) => { const k = (t - ta) / (tb - ta); return { x: A.x + (B.x - A.x) * k, y: A.y + (B.y - A.y) * k }; };
+  const A1 = L(P0, P1, 0, t1), A2 = L(P1, P2, t1, t2), A3 = L(P2, P3, t2, t3);
+  const B1 = L(A1, A2, 0, t2), B2 = L(A2, A3, t1, t3);
+  return L(B1, B2, t1, t2);
+}
+
+class Brush {
+  constructor(eng, c, x, y, t, pr) {
+    this.e = eng; this.c = c;
+    this.pts = [{ x, y, t, p: pr }];
+    this.k = 0; this.tProc = t; this.t0 = t;
+    this.pos = [x, y]; this.p = 0; this.v = 0; this.L = c.load0 ?? 1; this.arc = 0; this.still = 0;
+    this.rPrev = c.R * c.tip; this.dPrev = 0; this.dir = [0.8, 0.6];
+    this.buf = new Float32Array(16 * 1024); this.n = 0;
+    this.sbuf = new Float32Array(16 * 128); this.sn = 0;
+    eng.beginStroke({ A: c.A, dens: c.dens, wet: c.wet, wk: c.wk, tau: c.tau, lanes: c.lanes, rough: c.rough, aniso: c.aniso, angle: c.angle, seed: c.seed });
+    if (c.dropChance > 0 && c.rand() < c.dropChance) this._drop();
+  }
+  add(x, y, t, pr) {
+    const last = this.pts[this.pts.length - 1];
+    if (Math.abs(x - last.x) + Math.abs(y - last.y) < 0.05) { last.p = pr; return; }
+    if (t <= last.t) t = last.t + 0.25;
+    this.pts.push({ x, y, t, p: pr });
+  }
+  update(now, final) {
+    const pts = this.pts;
+    while (this.k + 1 < pts.length) {
+      const i = this.k, next = i + 2 < pts.length;
+      if (!next && !final && now - pts[i + 1].t < 30) break;
+      this._curve(pts[Math.max(0, i - 1)], pts[i], pts[i + 1], next ? pts[i + 2] : pts[i + 1], i);
+      this.k++;
+    }
+    const tEnd = now - 16;
+    if (!final && this.k === pts.length - 1 && tEnd - this.tProc > 8) {
+      // resting on the paper: ink keeps flowing into it
+      let rest = Math.min(tEnd - this.tProc, 120) / 1000;
+      if (tEnd - this.tProc > 120) this.tProc = tEnd - 120;
+      while (rest > 1e-4) { const dt = Math.min(rest, 1 / 120); this._sub(this.pos[0], this.pos[1], dt, pts[pts.length - 1].p, null); rest -= dt; }
+    }
+    this._flush();
+  }
+  _curve(P0, P1, P2, P3, i) {
+    const c = this.c, chord = Math.hypot(P2.x - P1.x, P2.y - P1.y);
+    const maxStep = Math.max(1.2, 0.33 * this.rPrev);
+    const n = clamp(Math.ceil(chord / maxStep), 1, 160);
+    const T = Math.max(P2.t - this.tProc, 0.6) / 1000;
+    // a sharp, fast turn flings ink outward (はね)
+    if (i > 0 && c.splat > 0 && this.L > 0.45) {
+      const ax = P1.x - P0.x, ay = P1.y - P0.y, bx = P2.x - P1.x, by = P2.y - P1.y;
+      const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+      if (la > 2 && lb > 2) {
+        const cos = (ax * bx + ay * by) / (la * lb), sp = lb / T / c.simPerCss;
+        if (cos < 0.35 && sp > 1100 && c.rand() < 0.6) this._splatter(ax / la, ay / la, sp * 0.8, P1.x, P1.y, 0.5);
+      }
+    }
+    for (let j = 1; j <= n; j++) {
+      const q = j === n ? P2 : crPoint(P0, P1, P2, P3, j / n);
+      const pr = P1.p < 0 ? -1 : P1.p + (P2.p - P1.p) * (j / n);
+      this._sub(q.x, q.y, T / n, pr, null);
+    }
+  }
+  _sub(x1, y1, dt, penP, lift) {
+    const c = this.c, x0 = this.pos[0], y0 = this.pos[1];
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+    const vCss = len / Math.max(dt, 1e-4) / c.simPerCss;
+    this.v += (vCss - this.v) * (1 - Math.exp(-dt / 0.03));
+    if (len > 1e-3) this.dir = [dx / len, dy / len];
+    this.still = this.v < 30 ? this.still + dt : Math.max(0, this.still - dt * 4);
+    if (lift) this.p = lift.p;
+    else {
+      let pt;
+      if (c.pen && penP >= 0) pt = Math.pow(clamp(penP, 0, 1), 0.85) * (1 - 0.2 * smooth(300, 2000, this.v));
+      else pt = 1 - 0.64 * smooth(60, 1500, this.v);
+      pt *= 0.16 + 0.84 * smooth(0, 95, this.tProc - this.t0);
+      this.p += (pt - this.p) * (1 - Math.exp(-dt / 0.028));
+    }
+    const r = c.R * (c.tip * Math.min(1, this.p * 5) + (1 - c.tip) * Math.pow(this.p, 1.15)) * (1 + 0.14 * smooth(0.15, 1.6, this.still));
+    const dry = clamp(c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.62, 0.03, this.L)) + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
+    const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p);
+    const mm2 = (2 * r * len + Math.PI * r * r * dt * 2.2) / (c.ppm * c.ppm);
+    this.L = Math.max(0, this.L - mm2 * (0.35 + 0.65 * flow / c.flow) / c.cap);
+    if (this.n >= 1024) this._flush();
+    const o = this.n * 16, b = this.buf;
+    b[o] = x0; b[o + 1] = y0; b[o + 2] = x1; b[o + 3] = y1;
+    b[o + 4] = this.rPrev; b[o + 5] = r; b[o + 6] = dt; b[o + 7] = flow;
+    b[o + 8] = this.dPrev; b[o + 9] = dry; b[o + 10] = this.dir[0]; b[o + 11] = this.dir[1];
+    b[o + 12] = this.arc; b[o + 13] = len; b[o + 14] = this.p; b[o + 15] = this.still;
+    this.n++;
+    this.rPrev = r; this.dPrev = dry; this.arc += len; this.pos[0] = x1; this.pos[1] = y1; this.tProc += dt * 1000;
+  }
+  _flush() {
+    if (this.n) { this.e.stamp(this.buf, this.n); this.n = 0; }
+    if (this.sn) { this.e.splat(this.sbuf, this.sn); this.sn = 0; }
+  }
+  _spl(x0, y0, x1, y1, r, water, crisp, lobes, amp) {
+    if (this.sn >= 128) return;
+    const c = this.c, o = this.sn * 16, s = this.sbuf;
+    s[o] = x0; s[o + 1] = y0; s[o + 2] = x1; s[o + 3] = y1;
+    s[o + 4] = r; s[o + 5] = water; s[o + 6] = crisp; s[o + 7] = c.rand();
+    s[o + 8] = lobes; s[o + 9] = amp; s[o + 10] = 0; s[o + 11] = 0;
+    s[o + 12] = c.A[0] * c.dens; s[o + 13] = c.A[1] * c.dens; s[o + 14] = c.A[2] * c.dens; s[o + 15] = c.wetK;
+    this.sn++;
+  }
+  /* 墨だれ: a drop falls from the loaded brush as it reaches the paper */
+  _drop() {
+    const c = this.c, R = c.R, rnd = c.rand;
+    const a = rnd() * Math.PI * 2, dist = R * (1.5 + rnd() * 3.2);
+    const x = this.pos[0] + Math.cos(a) * dist, y = this.pos[1] + Math.sin(a) * dist;
+    const r = Math.min(R * (0.2 + 0.2 * rnd()), 6.5 * c.ppm);
+    this._spl(x, y, x + 0.01, y, r, 1.7 + rnd() * 0.8, 0.95, 7 + Math.floor(rnd() * 5), 0.05 + 0.08 * rnd());
+    const sat = Math.floor(rnd() * 5);
+    for (let i = 0; i < sat; i++) {
+      const b = rnd() * Math.PI * 2, d = r * (1.35 + rnd() * 1.6), rs = r * (0.07 + 0.14 * rnd());
+      this._spl(x + Math.cos(b) * d, y + Math.sin(b) * d, x + Math.cos(b) * (d + rs * 1.5), y + Math.sin(b) * (d + rs * 1.5), rs, 1.1, 0.9, 5, 0.05);
+    }
+  }
+  /* 飛沫: droplets flung off a fast, loaded brush */
+  _splatter(ux, uy, spCss, px, py, scale) {
+    const c = this.c, R = c.R, rnd = c.rand;
+    const s = clamp((spCss - 650) / 900, 0, 1) * c.splat * clamp(this.L * 1.5, 0, 1) * (scale || 1);
+    if (s < 0.03) return;
+    const n = Math.round(s * (3 + rnd() * 10));
+    for (let i = 0; i < n; i++) {
+      const ang = (rnd() - 0.5) * 0.75 + (rnd() - 0.5) * 0.35;
+      const ca = Math.cos(ang), sa = Math.sin(ang), dx = ux * ca - uy * sa, dy = ux * sa + uy * ca;
+      const size = R * (0.025 + 0.15 * Math.pow(rnd(), 2.4)) * (0.7 + 0.6 * s);
+      const dist = R * (0.5 + 3.8 * Math.pow(rnd(), 1.35)) * (0.7 + s) * (1.3 - Math.min(1, size / (0.18 * R)) * 0.55);
+      const x = px + dx * dist, y = py + dy * dist, el = size * (0.25 + 1.8 * rnd() * s);
+      this._spl(x - dx * el * 0.5, y - dy * el * 0.5, x + dx * el * 0.5, y + dy * el * 0.5, Math.max(size, 0.6), 0.9 + rnd() * 0.8, 0.92, 5 + Math.floor(rnd() * 4), 0.05 + 0.09 * rnd());
+      if (rnd() < 0.45) {
+        const d2 = size * (2.2 + rnd() * 4), rs = Math.max(0.5, size * (0.22 + 0.3 * rnd()));
+        this._spl(x + dx * d2, y + dy * d2, x + dx * (d2 + rs), y + dy * (d2 + rs), rs, 0.9, 0.9, 5, 0.04);
+      }
+    }
+  }
+  end(t) {
+    this.update(t, true);
+    const pts = this.pts, last = pts[pts.length - 1], c = this.c;
+    let j = pts.length - 1; while (j > 0 && last.t - pts[j - 1].t < 45) j--;
+    const a = pts[j], dtv = Math.max(8, last.t - a.t);
+    let vx = (last.x - a.x) / dtv * 1000, vy = (last.y - a.y) / dtv * 1000;
+    if (t - last.t > 70) vx = vy = 0;
+    const sp = Math.hypot(vx, vy), spCss = sp / c.simPerCss;
+    const dt = 1 / 240;
+    if (spCss > 150 && pts.length > 2) {
+      // はらい: the hand travels on while the brush leaves the paper
+      const p0 = Math.max(this.p, 0.05), ux = vx / sp, uy = vy / sp;
+      let x = this.pos[0], y = this.pos[1], p = p0, T = 0;
+      while (T < 0.12 && p > 0.025) {
+        const k = Math.exp(-dt / 0.05); vx *= k; vy *= k;
+        x += vx * dt; y += vy * dt; p *= Math.exp(-dt / 0.024);
+        this._sub(x, y, dt, -1, { p, prog: 1 - p / p0 });
+        T += dt;
+      }
+      this._splatter(ux, uy, spCss, this.pos[0], this.pos[1], 1);
+    } else {
+      // 止め: the brush lifts straight up
+      let p = this.p; const p0 = Math.max(p, 0.05);
+      for (let i = 0; i < 9; i++) { p *= 0.72; this._sub(this.pos[0], this.pos[1], dt, -1, { p, prog: 1 - p / p0 }); }
+    }
+    this._flush();
+    this.e.endStroke();
+  }
+}

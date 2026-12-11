@@ -1,0 +1,13 @@
+name = "web-shodo"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "public"
+
+# Shared works (OG card + full image). Create the bucket once:
+#   npx wrangler r2 bucket create web-shodo
+[[r2_buckets]]
+binding = "SHODO"
+bucket_name = "web-shodo"
+
+# Optional: set to your custom domain so share links always use it
+# [vars]
+# PUBLIC_ORIGIN = "https://shodo.example.com"

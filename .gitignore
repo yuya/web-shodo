@@ -1,0 +1,7 @@
+public/index.html
+dist/
+node_modules/
+.wrangler/
+.dev.vars
+.DS_Store
+__pycache__/

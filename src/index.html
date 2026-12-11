@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Web書道</title>
+<meta name="claude:search" content="書道の書き初めを、指やペンで半紙に書けるウェブアプリ。一画ずつ書いて取り消し・やり直しができ、墨のにじみ、かすれ、垂れ、飛び散りまで本物のように再現する。細筆から極太の大筆、墨や朱などの色を選べ、半紙の下にお手本の文字を透かしてなぞって練習できる。習字、毛筆、Japanese calligraphy, shodo, sumi ink brush.">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@5.3.3/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@5.3.3/700.css">
+<style>
+/*
+VOICE   quiet and tactile — a writing desk on New Year's morning
+IDEA    a sheet of 半紙 laid on the desk; the controls are the brush rest beside it
+PICTURE the paper itself with live, wet ink, filling the stage
+COLOUR  system greys; ink is the only colour; 朱 (seal red) only for the primary action
+TYPE    LINE Seed JP 400 / 700 · LAYOUT nav bar · paper · floating tool dock
+*/
+:root{color-scheme:light dark;
+--desk:#f2f2f7;--sheet:#f2f2f7;--cell:#fff;--label:#000;--label-2:rgba(60,60,67,.73);--label-3:rgba(60,60,67,.3);--sep:rgba(60,60,67,.29);
+--fill:rgba(120,120,128,.2);--fill-2:rgba(120,120,128,.12);--track:rgba(118,118,128,.12);--seg:#fff;--sw-off:#e9e9eb;--green:#34c759;--red:#ff3b30;
+--accent:#c03c26;--accent-text:#a9341d;--glass:rgba(255,255,255,.74);--glass-line:rgba(255,255,255,.75);--glass-hi:rgba(255,255,255,.85);
+--shadow:0 10px 30px rgba(0,0,0,.1),0 1px 4px rgba(0,0,0,.07);--scrim:rgba(0,0,0,.18);
+--font:"LINE Seed JP",-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;--ease:cubic-bezier(.32,.72,0,1)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--desk:#000000;--sheet:#1c1c1e;--cell:#2c2c2e;--label:#fff;--label-2:rgba(235,235,245,.6);--label-3:rgba(235,235,245,.3);--sep:rgba(84,84,88,.6);--fill:rgba(120,120,128,.36);--fill-2:rgba(120,120,128,.24);--track:rgba(118,118,128,.24);--seg:#636366;--sw-off:#39393d;--green:#30d158;--red:#ff453a;--accent:#c8422c;--accent-text:#ff7b63;--glass:rgba(36,36,38,.74);--glass-line:rgba(255,255,255,.12);--glass-hi:rgba(255,255,255,.1);--shadow:0 10px 30px rgba(0,0,0,.5),0 1px 4px rgba(0,0,0,.4);--scrim:rgba(0,0,0,.4)}}
+:root[data-theme=dark]{color-scheme:dark;--desk:#000000;--sheet:#1c1c1e;--cell:#2c2c2e;--label:#fff;--label-2:rgba(235,235,245,.6);--label-3:rgba(235,235,245,.3);--sep:rgba(84,84,88,.6);--fill:rgba(120,120,128,.36);--fill-2:rgba(120,120,128,.24);--track:rgba(118,118,128,.24);--seg:#636366;--sw-off:#39393d;--green:#30d158;--red:#ff453a;--accent:#c8422c;--accent-text:#ff7b63;--glass:rgba(36,36,38,.74);--glass-line:rgba(255,255,255,.12);--glass-hi:rgba(255,255,255,.1);--shadow:0 10px 30px rgba(0,0,0,.5),0 1px 4px rgba(0,0,0,.4);--scrim:rgba(0,0,0,.4)}
+:root[data-theme=light]{color-scheme:light}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--desk);color:var(--label);font:400 17px/1.4 var(--font);overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:10px}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);border:.5px solid var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-hi),var(--shadow)}
+@media (prefers-reduced-transparency:reduce){.glass{background:var(--sheet);-webkit-backdrop-filter:none;backdrop-filter:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<style>
+.app{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:4px max(10px,env(safe-area-inset-right)) 2px max(18px,env(safe-area-inset-left))}
+.title{margin:0;font:700 22px/1.1 var(--font);letter-spacing:.02em;white-space:nowrap}
+.title small{display:block;font:400 12px/1.3 var(--font);color:var(--label-2);letter-spacing:0}
+.capsule{display:flex;align-items:center;gap:0;border-radius:999px;padding:2px}
+.ib{width:44px;height:44px;border:0;background:none;border-radius:50%;display:grid;place-items:center;color:var(--label);transition:transform .15s ease-out,background .15s}
+.ib:active{transform:scale(.92);background:var(--fill-2)}
+.ib:disabled{color:var(--label-3);cursor:default;transform:none;background:none}
+.ib svg{width:23px;height:23px}
+svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<div class="app" id="app">
+  <header class="nav">
+    <h1 class="title">Web書道<small id="sub">半紙 · 太筆 · 墨</small></h1>
+    <div class="capsule glass">
+      <button class="ib" id="undoBtn" aria-label="一画取り消す" title="取り消す (⌘Z)" disabled><svg class="i" viewBox="0 0 24 24"><path d="M8.5 13.5 4 9l4.5-4.5"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg></button>
+      <button class="ib" id="redoBtn" aria-label="やり直す" title="やり直す (⇧⌘Z)" disabled><svg class="i" viewBox="0 0 24 24"><path d="M15.5 13.5 20 9l-4.5-4.5"/><path d="M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg></button>
+      <claude-share hidden><button class="ib" aria-label="共有"><svg class="i" viewBox="0 0 24 24"><path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M7.5 11H6a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 18 11h-1.5"/></svg></button></claude-share>
+      <button class="ib" id="shareBtn" aria-label="共有" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M7.5 11H6a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 18 11h-1.5"/></svg></button>
+      <button class="ib" id="moreBtn" aria-label="その他" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="12" r=".9" fill="currentColor"/><circle cx="12" cy="12" r=".9" fill="currentColor"/><circle cx="16" cy="12" r=".9" fill="currentColor"/></svg></button>
+    </div>
+  </header>
+
+<style>
+.stage{position:relative;flex:1;min-height:0}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none}
+.pill{position:absolute;left:50%;top:10px;transform:translateX(-50%);border:0;border-radius:999px;min-height:36px;padding:0 16px;font:700 15px/1 var(--font);color:var(--label)}
+.pill::before{content:"";position:absolute;inset:-4px}
+.toast{position:absolute;left:50%;bottom:12px;transform:translate(-50%,8px);margin:0;width:max-content;max-width:calc(100% - 32px);border-radius:16px;padding:10px 16px;font:400 15px/1.45 var(--font);text-align:center;opacity:0;pointer-events:none;transition:opacity .3s,transform .3s var(--ease)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.fail{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--label-2)}
+</style>
+  <main class="stage" id="stage">
+    <canvas id="ink" tabindex="0" role="img" aria-label="半紙。指やペンで文字を書けます"></canvas>
+    <button class="pill glass" id="fitBtn" hidden>全体を表示</button>
+    <p class="toast glass" id="toast" role="status" aria-live="polite"></p>
+  </main>
+
+<style>
+.dock{display:flex;flex-direction:column;gap:2px;width:min(100% - 16px,560px);margin:0 auto calc(8px + env(safe-area-inset-bottom));border-radius:28px;padding:6px}
+.seg{position:relative;display:flex;padding:2px;border-radius:12px;background:var(--track);gap:2px}
+.seg button{position:relative;flex:1;min-height:40px;border:0;border-radius:10px;background:none;display:flex;align-items:center;justify-content:center;gap:6px;font:700 15px/1 var(--font);color:var(--label);padding:0 6px;white-space:nowrap}
+.seg button::before{content:"";position:absolute;inset:-3px -1px}
+.seg button[aria-checked=true]{background:var(--seg);box-shadow:0 1px 2px rgba(0,0,0,.12),0 3px 8px rgba(0,0,0,.06)}
+.seg button svg{width:22px;height:14px;fill:currentColor;flex:none}
+.row2{display:flex;align-items:center;gap:2px}
+.inks{flex:1;display:flex;gap:0;overflow-x:auto;scrollbar-width:none;padding:0 2px;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+.inks::-webkit-scrollbar{display:none}
+.sw{position:relative;flex:none;width:40px;height:44px;border:0;background:none;display:grid;place-items:center;padding:0}
+.sw i{width:28px;height:28px;border-radius:50%;background:var(--c);box-shadow:inset 0 -3px 6px rgba(0,0,0,.25),inset 0 2px 3px rgba(255,255,255,.28),0 0 0 .5px rgba(0,0,0,.15)}
+.sw[aria-checked=true]::after{content:"";position:absolute;width:36px;height:36px;border-radius:50%;box-shadow:0 0 0 2.5px var(--label);top:4px;left:2px}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .sw i{box-shadow:inset 0 -3px 6px rgba(0,0,0,.25),inset 0 2px 3px rgba(255,255,255,.28),0 0 0 1px rgba(255,255,255,.22)}}
+:root[data-theme=dark] .sw i{box-shadow:inset 0 -3px 6px rgba(0,0,0,.25),inset 0 2px 3px rgba(255,255,255,.28),0 0 0 1px rgba(255,255,255,.22)}
+.sw.custom i{background:conic-gradient(from 200deg,#d33,#e93,#ec4,#4b6,#38c,#84c,#d33);box-shadow:inset 0 0 0 4px var(--cell),0 0 0 .5px rgba(0,0,0,.15)}
+.sw.custom.picked i{background:radial-gradient(circle,var(--c) 0 8px,transparent 8.5px),conic-gradient(from 200deg,#d33,#e93,#ec4,#4b6,#38c,#84c,#d33)}
+.sw input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
+.tb{flex:none;min-width:52px;height:48px;border:0;background:none;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:700 11px/1 var(--font);color:var(--label);padding:0 6px}
+.tb svg{width:22px;height:22px}
+.tb:active{background:var(--fill-2)}
+.tb[aria-pressed=true]{color:var(--accent-text)}
+.bsz{display:flex;align-items:center;gap:12px;padding:2px 6px 0 8px}
+.bdot{flex:none;width:40px;height:40px;display:grid;place-items:center}
+.bdot::after{content:"";width:var(--d,16px);height:calc(var(--d,16px) * .78);border-radius:50%;background:var(--label);transform:rotate(-24deg);transition:width .15s,height .15s}
+.btrack{flex:1;min-width:0}
+.bhead{display:flex;align-items:baseline;justify-content:space-between;font:700 15px/1 var(--font);color:var(--label);padding:4px 2px 0}
+.bhead span{font:400 13px/1 var(--font);color:var(--label-2);font-variant-numeric:tabular-nums}
+.brail{position:relative;height:36px;margin:0 2px}
+.brail input{position:absolute;inset:0;width:100%;height:36px}
+.bticks{position:absolute;inset:0 14px;pointer-events:none}
+.bticks i{position:absolute;top:11px;width:2px;height:14px;margin-left:-1px;border-radius:1px;background:var(--label-3,rgba(127,127,127,.45))}
+.bzones{position:relative;height:16px;margin:0 16px 2px;font:400 12px/16px var(--font);color:var(--label-2)}
+.bzones span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.bzones span.on{font-weight:700;color:var(--accent-text,var(--label))}
+@media (min-width:900px){.dock{flex-direction:row;align-items:center;width:auto;max-width:calc(100% - 32px);gap:10px;padding:6px 8px 6px 6px}.dock .bsz{width:440px}.inks{-webkit-mask-image:none;mask-image:none}}
+</style>
+  <footer class="dock glass" id="dock">
+    <div class="bsz" id="brushBox">
+      <span class="bdot" id="bDot" aria-hidden="true"></span>
+      <div class="btrack">
+        <div class="bhead"><b id="bName">太筆</b><span id="bStep"></span></div>
+        <div class="brail"><div class="bticks" id="bTicks" aria-hidden="true"></div><input type="range" id="bSize" aria-label="筆の太さ"></div>
+        <div class="bzones" id="bZones" aria-hidden="true"></div>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="inks" id="inks" role="radiogroup" aria-label="墨の色"></div>
+      <button class="tb" id="guideBtn" aria-label="お手本を設定"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12 6.5v4.5M9.5 8.5h5M12 13.5v4"/></svg>お手本</button>
+      <button class="tb" id="setBtn" aria-label="墨と紙の設定"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>設定</button>
+    </div>
+  </footer>
+</div>
+
+<style>
+.scrim{position:fixed;inset:0;background:var(--scrim);opacity:0;transition:opacity .3s;z-index:20}
+.scrim.on{opacity:1}
+.menu{position:fixed;z-index:30;min-width:230px;border-radius:16px;padding:6px;transform-origin:top right;transform:scale(.9);opacity:0;transition:transform .25s var(--ease),opacity .2s}
+.menu.on{transform:none;opacity:1}
+.mi{width:100%;min-height:46px;border:0;background:none;border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 12px;font:400 17px/1 var(--font);color:var(--label);text-align:left}
+.mi:active,.mi:hover{background:var(--fill-2)}
+.mi svg{width:21px;height:21px}
+.mi.danger{color:var(--red)}
+.msep{height:.5px;background:var(--sep);margin:4px 10px}
+.sheet{position:fixed;z-index:25;left:0;right:0;bottom:0;margin:0 auto;width:min(100%,560px);max-height:min(88dvh,820px);display:flex;flex-direction:column;background:var(--sheet);border-radius:22px 22px 0 0;box-shadow:0 -8px 40px rgba(0,0,0,.18);transform:translateY(105%);transition:transform .38s var(--ease);padding-bottom:env(safe-area-inset-bottom);visibility:hidden}
+.sheet.on{transform:none;visibility:visible}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--label-3);margin:7px auto 0;flex:none}
+.sh{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:52px;padding:0 8px;flex:none;touch-action:none}
+.sh h2{grid-column:2;margin:0;font:700 17px/1.2 var(--font)}
+.done{grid-column:3;justify-self:end;min-height:44px;border:0;background:none;padding:0 12px;font:700 17px/1 var(--font);color:var(--accent-text)}
+.sb{overflow-y:auto;padding:4px 16px 20px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.gh{margin:18px 16px 6px;font:400 13px/1.3 var(--font);color:var(--label-2)}
+.gh:first-child{margin-top:6px}
+.grp{background:var(--cell);border-radius:14px;overflow:hidden}
+.r{position:relative;display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:48px;padding:8px 16px}
+.r+.r::before{content:"";position:absolute;top:0;left:16px;right:0;height:.5px;background:var(--sep)}
+.r>span,.r>label{flex:none;font:400 17px/1.3 var(--font)}
+.r.col{flex-direction:column;align-items:stretch;gap:8px;padding:12px 16px}
+.r.col>label{font:400 13px/1.2 var(--font);color:var(--label-2)}
+.foot{margin:6px 16px 0;font:400 13px/1.45 var(--font);color:var(--label-2)}
+.field{width:100%;min-height:44px;border:0;border-radius:10px;background:var(--fill-2);color:var(--label);padding:0 12px;font:400 17px/1.2 var(--font);-webkit-user-select:text;user-select:text}
+.field.ta{padding:10px 12px;resize:none;line-height:1.45;display:block}
+.r.col>.hint{font-size:13px;color:var(--label-2);margin-top:-2px}
+.field::placeholder{color:var(--label-2)}
+.field:focus{outline:2px solid var(--accent);outline-offset:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{position:relative;min-height:36px;border:0;border-radius:999px;background:var(--fill-2);padding:0 14px;font:700 15px/1 var(--font);color:var(--label)}
+.chip::before{content:"";position:absolute;inset:-4px -2px}
+.chip[aria-pressed=true]{background:var(--label);color:var(--cell)}
+.sw2{position:relative;flex:none;width:51px;height:31px;border:0;border-radius:999px;background:var(--sw-off);transition:background .25s}
+.sw2::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .25s var(--ease)}
+.sw2::before{content:"";position:absolute;inset:-7px -4px}
+.sw2[aria-checked=true]{background:var(--green)}
+.sw2[aria-checked=true]::after{transform:translateX(20px)}
+.seg.sm{min-width:0;flex:0 1 230px}
+.seg.sm button{min-height:32px;font-size:15px}
+.sl{display:flex;align-items:center;gap:10px;flex:1;max-width:260px;font:400 13px/1 var(--font);color:var(--label-2)}
+.sl span{flex:none}
+input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:44px;background:transparent;margin:0;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p,50%),var(--fill) var(--p,50%))}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p,50%),var(--fill) var(--p,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-12px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16),0 0 0 .5px rgba(0,0,0,.04)}
+input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16)}
+.prev{display:block;max-width:100%;max-height:52dvh;margin:4px auto 0;border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.16);-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+.btn{width:100%;min-height:50px;border:0;border-radius:14px;font:700 17px/1 var(--font)}
+.btn.pri{background:var(--accent);color:#fff}
+.btn.sec{background:var(--fill-2);color:var(--accent-text);margin-top:10px}
+.btn:disabled{opacity:.45}
+.prev.ogprev{aspect-ratio:1200/630;width:100%;object-fit:cover;background:var(--fill-2)}
+.btn:disabled{opacity:.5}
+.tips{margin:0;padding:0;list-style:none}
+.tips li{display:grid;grid-template-columns:28px 1fr;gap:10px;padding:12px 16px;font:400 15px/1.5 var(--font)}
+.tips li+li{border-top:.5px solid var(--sep)}
+.tips b{font-weight:700}
+.tips svg{width:24px;height:24px;margin-top:1px;color:var(--accent-text)}
+.alert{position:fixed;z-index:40;left:50%;top:50%;width:min(300px,calc(100% - 48px));transform:translate(-50%,-50%) scale(1.06);opacity:0;border-radius:18px;padding:20px 16px 12px;text-align:center;transition:transform .25s var(--ease),opacity .2s;visibility:hidden}
+.alert.on{transform:translate(-50%,-50%);opacity:1;visibility:visible}
+.alert h3{margin:0 0 6px;font:700 17px/1.3 var(--font)}
+.alert p{margin:0 0 14px;font:400 15px/1.45 var(--font);color:var(--label-2)}
+.alert .ab{display:flex;gap:8px}
+.alert .ab button{flex:1;min-height:44px;border:0;border-radius:12px;background:var(--fill-2);font:700 17px/1 var(--font);color:var(--label)}
+.alert .ab button.danger{color:var(--red)}
+</style>
+<div class="scrim" id="scrim" hidden></div>
+<div class="menu glass" id="menu" role="menu" aria-label="その他" hidden>
+  <button class="mi" role="menuitem" id="miSave">画像を保存<svg class="i" viewBox="0 0 24 24"><path d="M12 3.5v11M8 10.5l4 4 4-4"/><path d="M4.5 15v3.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V15"/></svg></button>
+  <button class="mi" role="menuitem" id="miHelp">書き方のこつ<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2-2.4 3.6"/><circle cx="12" cy="17" r=".9" fill="currentColor"/></svg></button>
+  <div class="msep"></div>
+  <button class="mi danger" role="menuitem" id="miNew">新しい紙にする<svg class="i" viewBox="0 0 24 24"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/></svg></button>
+</div>
+
+<section class="sheet" id="guideSheet" role="dialog" aria-modal="true" aria-labelledby="gT" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="gT">お手本</h2><button class="done" data-close>完了</button></div>
+  <div class="sb">
+    <div class="grp"><div class="r"><span id="gShowL">透かしを表示</span><button class="sw2" role="switch" id="gShow" aria-labelledby="gShowL"></button></div></div>
+    <p class="foot">半紙の下に敷いたお手本が、うっすら透けて見えます。上からなぞると形がとりやすくなります。保存する画像には写りません。</p>
+    <p class="gh">文字</p>
+    <div class="grp">
+      <div class="r col"><label for="gText">お手本の文字（縦書き）</label><textarea class="field ta" id="gText" rows="2" maxlength="20" autocomplete="off" spellcheck="false" placeholder="例：初日の出"></textarea><span class="hint">改行したところで次の行に移ります</span><div class="chips" id="gChips"></div></div>
+      <div class="r col"><label for="gName">名前（左下に小さく入ります）</label><input class="field" id="gName" maxlength="14" autocomplete="off" enterkeyhint="done" placeholder="例：小六 山田花子"></div>
+    </div>
+    <p class="gh">見え方</p>
+    <div class="grp">
+      <div class="r"><span id="gWrapL">改行</span><div class="seg sm" id="gWrap" role="radiogroup" aria-labelledby="gWrapL"></div></div>
+      <div class="r"><label for="gSize">文字の大きさ</label><div class="sl"><span>小</span><input type="range" id="gSize" min="0.6" max="1.2" step="0.02"><span>大</span></div></div>
+      <div class="r"><span id="gFontL">書体</span><div class="seg sm" id="gFont" role="radiogroup" aria-labelledby="gFontL"></div></div>
+      <div class="r"><span id="gColL">色</span><div class="seg sm" id="gColor" role="radiogroup" aria-labelledby="gColL"></div></div>
+      <div class="r"><label for="gOpacity">濃さ</label><div class="sl"><span>薄</span><input type="range" id="gOpacity" min="0.08" max="0.6" step="0.01"><span>濃</span></div></div>
+      <div class="r"><span id="gGridL">マス目</span><button class="sw2" role="switch" id="gGrid" aria-labelledby="gGridL"></button></div>
+    </div>
+  </div>
+</section>
+
+<section class="sheet" id="setSheet" role="dialog" aria-modal="true" aria-labelledby="sT" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="sT">墨と紙</h2><button class="done" data-close>完了</button></div>
+  <div class="sb">
+    <p class="gh">墨</p>
+    <div class="grp">
+      <div class="r"><label for="sDensity">濃さ</label><div class="sl"><span>淡墨</span><input type="range" id="sDensity" min="0" max="1" step="0.01"><span>濃墨</span></div></div>
+      <div class="r"><label for="sAmount">含ませる量</label><div class="sl"><span>少</span><input type="range" id="sAmount" min="0" max="1" step="0.01"><span>多</span></div></div>
+    </div>
+    <p class="foot">淡墨は水が多く、にじみの輪が広がります。墨を多く含ませると垂れや飛び散りが起きやすくなります。</p>
+    <p class="gh">筆</p>
+    <div class="grp">
+      <div class="r"><label for="sKasure">かすれ</label><div class="sl"><span>少</span><input type="range" id="sKasure" min="0" max="1" step="0.01"><span>多</span></div></div>
+      <div class="r"><label for="sBleed">にじみ</label><div class="sl"><span>少</span><input type="range" id="sBleed" min="0" max="1" step="0.01"><span>多</span></div></div>
+    </div>
+    <p class="gh">墨の動き</p>
+    <div class="grp">
+      <div class="r"><span id="sSplL">勢いよく払うと飛び散る</span><button class="sw2" role="switch" id="sSplatter" aria-labelledby="sSplL"></button></div>
+      <div class="r"><span id="sDropL">筆から墨が垂れる</span><button class="sw2" role="switch" id="sDrops" aria-labelledby="sDropL"></button></div>
+      <div class="r"><span id="sVertL">紙を立てて書く</span><button class="sw2" role="switch" id="sVertical" aria-labelledby="sVertL"></button></div>
+    </div>
+    <p class="foot">紙を立てると、筆を止めてたまった墨が下へ流れて垂れます。書道パフォーマンスのような書き方です。</p>
+    <p class="gh">用紙</p>
+    <div class="grp"><div class="r"><span id="sPaperL">紙</span><div class="seg sm" id="sPaper" role="radiogroup" aria-labelledby="sPaperL"></div></div></div>
+    <p class="foot" id="paperNote"></p>
+  </div>
+</section>
+
+<section class="sheet" id="saveSheet" role="dialog" aria-modal="true" aria-labelledby="vT" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="vT">画像を保存</h2><button class="done" data-close>閉じる</button></div>
+  <div class="sb">
+    <img class="prev" id="prevImg" alt="書いた作品のプレビュー">
+    <p class="foot" id="saveNote" style="text-align:center;margin:12px 8px 14px"></p>
+    <button class="btn pri" id="saveGo">PNGで保存</button>
+  </div>
+</section>
+
+<section class="sheet" id="shareSheet" role="dialog" aria-modal="true" aria-labelledby="shT" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="shT">作品を共有</h2><button class="done" data-close>閉じる</button></div>
+  <div class="sb">
+    <img class="prev ogprev" id="ogImg" alt="共有したときに表示される画像のプレビュー">
+    <p class="foot" id="shareNote" style="text-align:center;margin:12px 8px 14px"></p>
+    <button class="btn pri" id="shareGo" disabled>共有する</button>
+    <button class="btn sec" id="shareCopy" disabled>リンクをコピー</button>
+  </div>
+</section>
+
+<section class="sheet" id="helpSheet" role="dialog" aria-modal="true" aria-labelledby="hT" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="hT">書き方のこつ</h2><button class="done" data-close>完了</button></div>
+  <div class="sb"><div class="grp"><ul class="tips" id="tips"></ul></div></div>
+</section>
+
+<div class="alert glass" id="alert" role="alertdialog" aria-modal="true" aria-labelledby="aT" aria-describedby="aM">
+  <h3 id="aT"></h3><p id="aM"></p>
+  <div class="ab"><button id="aNo">キャンセル</button><button class="danger" id="aYes"></button></div>
+</div>
+
+<script>
+{
+/*__SCRIPT__*/
+}
+</script>
+</body>
+</html>

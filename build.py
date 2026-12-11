@@ -1,0 +1,29 @@
+"""Bundle src/ into one self-contained page.
+
+    python3 build.py           -> public/index.html   (what Cloudflare Pages serves)
+    python3 build.py --test    -> dist/test.html      (adds the test hook window.__kz)
+"""
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+test = '--test' in sys.argv
+
+
+def read(*p):
+    with open(os.path.join(ROOT, *p), encoding='utf-8') as f:
+        return f.read()
+
+
+html = read('src', 'index.html')
+js = "(() => {\n'use strict';\n" + read('src', 'engine.js') + "\n" + read('src', 'brush.js') + "\n" + read('src', 'app.js') + "\n})();"
+js = js.replace('/*__TEST__*/', read('test', 'hook.js') if test else '')
+marker = '{\n/*__SCRIPT__*/\n}'
+assert marker in html, 'script placeholder missing in src/index.html'
+html = html.replace(marker, js)
+
+out = os.path.join(ROOT, 'dist' if test else 'public', 'test.html' if test else 'index.html')
+os.makedirs(os.path.dirname(out), exist_ok=True)
+with open(out, 'w', encoding='utf-8') as f:
+    f.write(html)
+print(os.path.relpath(out, ROOT), len(html.encode('utf-8')), 'bytes')
