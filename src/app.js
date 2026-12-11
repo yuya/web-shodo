@@ -179,7 +179,7 @@ async function serverGlyphs(id, chars) {
   const need = [...new Set(chars)].filter(ch => !(ch in c));
   if (need.length) {
     try {
-      const r = await fetch(`/api/glyphs?f=${encodeURIComponent(id)}&t=${encodeURIComponent(need.join(''))}`);
+      const r = await fetch(`api/glyphs?f=${encodeURIComponent(id)}&t=${encodeURIComponent(need.join(''))}`);
       const j = r.ok ? await r.json() : null;
       need.forEach(ch => { c[ch] = j && j.glyphs ? (j.glyphs[ch] || null) : undefined; if (c[ch] === undefined) delete c[ch]; });
       if (j && j.glyphs) need.forEach(ch => { if (!(ch in c)) c[ch] = null; });
@@ -341,7 +341,11 @@ function frame() {
   while (acc >= STEP && n < 3) { eng.step(rand, scratch); acc -= STEP; n++; }
   if (n === 3) acc = Math.min(acc, STEP);
   if (eng.dirty || needDraw) { eng.render(viewUniforms(), 0); needDraw = false; }
-  if (brush || eng.isBusy()) kick(); else { lastT = 0; acc = 0; }
+  if (brush || eng.isBusy()) {
+    kick();
+    // ink still running (drips, wet pools): keep a recent copy too, so a reload doesn't lose the stroke
+    if (!brush && sheetChanged && now - lastSaveT > 3000) { lastSaveT = now; saveSheet(true); }
+  } else { lastT = 0; acc = 0; if (sheetChanged) scheduleSave(); }
 }
 function viewUniforms() {
   const g = S.guide, d = view.dpr, r = view.rect;
@@ -366,7 +370,7 @@ function beginStroke(e) {
 }
 function endStroke(t) {
   if (!brush) return;
-  brush.end(t); brush = null; strokeId = null;
+  brush.end(t); brush = null; strokeId = null; sheetChanged = true;
   updateUndo(); kick();
 }
 function cancelStroke() {
@@ -458,8 +462,8 @@ function updateUndo() {
   $('undoBtn').disabled = !eng || !eng.canUndo();
   $('redoBtn').disabled = !eng || !eng.canRedo();
 }
-function doUndo() { if (brush) return; if (eng.undo()) { updateUndo(); kick(); } }
-function doRedo() { if (brush) return; if (eng.redo()) { updateUndo(); kick(); } }
+function doUndo() { if (brush) return; if (eng.undo()) { sheetChanged = true; updateUndo(); kick(); } }
+function doRedo() { if (brush) return; if (eng.redo()) { sheetChanged = true; updateUndo(); kick(); } }
 $('undoBtn').addEventListener('click', doUndo);
 $('redoBtn').addEventListener('click', doRedo);
 document.addEventListener('keydown', (e) => {
@@ -525,7 +529,7 @@ $('moreBtn').addEventListener('click', (e) => { e.stopPropagation(); menuOpen ? 
 document.addEventListener('pointerdown', (e) => { if (menuOpen && !e.target.closest('#menu') && !e.target.closest('#moreBtn')) closeMenu(); }, true);
 $('miSave').addEventListener('click', () => { closeMenu(); openSave(); });
 $('miHelp').addEventListener('click', () => { closeMenu(); showSheet('helpSheet'); });
-$('miNew').addEventListener('click', () => { closeMenu(); if (!brush) { eng.clearSheet(); updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); } });
+$('miNew').addEventListener('click', () => { closeMenu(); if (!brush) { eng.clearSheet(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); } });
 
 /* ---------- sheets ---------- */
 let openSheet = null, lastFocus = null;
@@ -615,7 +619,7 @@ toggle('sVertical', () => S.vertical, v => { S.vertical = v; save(); if (eng) en
 const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + ' 紙を変えると、いま書いている作品は消えます。'; };
 const paintPaper = segment('sPaper', Object.values(PAPERS).map(p => [p.id, p.name]), () => S.paper, v => {
   if (v === S.paper) return;
-  const go = () => { S.paper = v; save(); setupPaper(); renderDock(); paperNote(); paintPaper(); };
+  const go = () => { S.paper = v; save(); setupPaper(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); };
   if (eng && eng.canUndo()) confirmBox(`${PAPERS[v].name}に変えますか？`, 'いまの作品は消えて、取り消しでも戻せません。', '紙を変える').then(ok => { if (ok) go(); else paintPaper(); });
   else go();
 });
@@ -727,7 +731,7 @@ async function openShare() {
     needDraw = true; kick();
     note.textContent = 'リンクをつくっています…';
     const fd = new FormData(); fd.append('og', ogB, 'og.jpg'); fd.append('img', imgB, 'img.jpg');
-    const res = await fetch('/api/share', { method: 'POST', body: fd });
+    const res = await fetch('api/share', { method: 'POST', body: fd });
     const j = await res.json().catch(() => ({}));
     if (!res.ok || !j.url) throw new Error(j.error || 'upload');
     shareUrl = j.url;
@@ -750,13 +754,52 @@ $('shareCopy').addEventListener('click', async () => {
 });
 $('shareBtn').addEventListener('click', openShare);
 if (OWN_SITE && location.protocol !== 'file:') {
-  fetch('/api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+  fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
     if (!j) return;
-    if (j.ok) $('shareBtn').hidden = false;
+    if (j.ok === true) $('shareBtn').hidden = false;
     serverFonts = new Set(Array.isArray(j.fonts) ? j.fonts : []);
     if (GFONTS[S.guide.font] && GFONTS[S.guide.font].server) drawGuide(); else paintFontList();
   }).catch(() => {});
 }
+
+/* ---------- keep the sheet between visits (IndexedDB: the pigment as a small PNG) ---------- */
+let sheetChanged = false, saveTimer = 0;
+const idb = () => new Promise((res, rej) => {
+  const r = indexedDB.open('web-shodo', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kv');
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+const idbDo = async (mode, fn) => { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('kv', mode), q = fn(tx.objectStore('kv')); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); }); };
+function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveSheet, 400); }
+let lastSaveT = 0;
+async function saveSheet(keepFlag) {
+  if (!eng || !eng.kind || brush || !window.indexedDB) return;
+  lastSaveT = performance.now();
+  if (!keepFlag) sheetChanged = false;
+  try {
+    const { w, h, data } = eng.snapshot();
+    let ink = false; for (let i = 0; i < data.length; i += 4) if (data[i] | data[i + 1] | data[i + 2]) { ink = true; break; }
+    if (!ink) { await idbDo('readwrite', st => st.delete('sheet')); return; }
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    if (blob) await idbDo('readwrite', st => st.put({ paper: S.paper, blob, t: Date.now() }, 'sheet'));
+  } catch (e) { console.warn('save failed', e); }
+}
+async function restoreSheet() {
+  if (!window.indexedDB || !window.createImageBitmap) return;
+  try {
+    const v = await idbDo('readonly', st => st.get('sheet'));
+    if (!v || !v.blob || v.paper !== S.paper || eng.canUndo() || brush) return;
+    const bmp = await createImageBitmap(v.blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    if (eng.canUndo() || brush) return; // already writing: don't paint over it
+    eng.restore(bmp); if (bmp.close) bmp.close();
+    needDraw = true; kick();
+  } catch (e) { /* nothing saved, or unreadable */ }
+}
+const flushSave = () => { if (sheetChanged || (eng && eng.isBusy && eng.isBusy())) { clearTimeout(saveTimer); saveSheet(); } };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+window.addEventListener('pagehide', flushSave);
 
 /* ---------- tips ---------- */
 const TIP_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M4 18c4-1 7-4 9-9l2-5 2 1-2 5c-2 5-5 8-11 9z"/></svg>';
@@ -779,6 +822,7 @@ if (eng) {
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast('画面を読み込み直してください', 6000); });
   readBg();
   setupPaper();
+  restoreSheet();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { needDraw = true; kick(); });
   if (!S.tipsSeen) setTimeout(() => toast('ゆっくり書くと太く、速く払うとかすれます', 5200), 600);
 }

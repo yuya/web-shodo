@@ -198,6 +198,16 @@ void main(){
   oD=vec4(vD.rgb*vB.z*prof,0.0);
 }`;
 
+/* keep/restore the sheet between visits: total pigment → 8-bit (A = -2·ln(1-e)) */
+const FS_ENC = GLH + `
+uniform sampler2D uW,uD; out vec4 o;
+void main(){ ivec2 q=ivec2(gl_FragCoord.xy); vec3 A=max(texelFetch(uD,q,0).rgb+texelFetch(uW,q,0).rgb,0.0);
+  o=vec4(1.0-exp(-0.5*A),1.0); }`;
+const FS_DEC = GLH + `
+uniform sampler2D uI; uniform vec2 uSim;
+layout(location=0) out vec4 oW; layout(location=1) out vec4 oD;
+void main(){ vec3 e=min(texture(uI,gl_FragCoord.xy/uSim).rgb,vec3(0.996));
+  oW=vec4(0.0); oD=vec4(-2.0*log(1.0-e),0.0); }`;
 const VS_FULL = GLH + `void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
 /* screen: desk, paper, お手本 seen through the paper, ink, wet sheen */
 const FS_COMP = GLH + GLHASH + `
@@ -325,6 +335,7 @@ class InkEngine {
     this.pSim = P(VS_TILE, FS_SIM); this.pFlush = P(VS_TILE, FS_FLUSH); this.pSave = P(VS_TILE, FS_SAVE);
     this.pRestore = P(VS_TILE, FS_RESTORE); this.pMerge = P(VS_TILE, FS_MERGE);
     this.pStamp = P(VS_STAMP, FS_STAMP); this.pSplat = P(VS_SPLAT, FS_SPLAT); this.pComp = P(VS_FULL, FS_COMP);
+    this.pEnc = P(VS_FULL, FS_ENC); this.pDec = P(VS_FULL, FS_DEC);
     this.quad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -706,7 +717,8 @@ class InkEngine {
       if (ex * ex + ey * ey > r * r) continue;
       const k = gy * g.gw + gx;
       g.w[k] = Math.min(this.params.wmax || 2.3, g.w[k] + dw);
-      g.ink[k * 4] = st.A[0] * st.dens; g.ink[k * 4 + 1] = st.A[1] * st.dens; g.ink[k * 4 + 2] = st.A[2] * st.dens;
+      const thin = st.dens * Math.pow(st.dens, 0.9); // 薄墨: the run-off is mostly water
+      g.ink[k * 4] = st.A[0] * thin; g.ink[k * 4 + 1] = st.A[1] * thin; g.ink[k * 4 + 2] = st.A[2] * thin;
     }
   }
   _gridStep(rand) {
@@ -836,6 +848,38 @@ class InkEngine {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
     if (!mode) this.dirty = false;
+  }
+  /* the sheet's pigment as 8-bit RGBA rows in GL order (for saving between visits) */
+  snapshot() {
+    const gl = this.gl, w = this.W, h = this.H;
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]); gl.viewport(0, 0, w, h); gl.disable(gl.BLEND);
+    this._use(this.pEnc, {}, { uW: this.Wt[this.cur], uD: this.Dt[this.cur] });
+    gl.bindVertexArray(this.vFull); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+    const px = new Uint8ClampedArray(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.deleteFramebuffer(fb); gl.deleteTexture(t);
+    return { w, h, data: px };
+  }
+  /* load a snapshot (any size: it is resampled) as dry ink; becomes the base that undo can't go past */
+  restore(source) {
+    const gl = this.gl;
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbS[this.cur]); gl.viewport(0, 0, this.W, this.H); gl.disable(gl.BLEND);
+    this._use(this.pDec, { uSim: [this.W, this.H] }, { uI: t });
+    gl.bindVertexArray(this.vFull); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+    gl.deleteTexture(t);
+    this.activeUntil.fill(0); this.wasActive.fill(0); this.drips.length = 0;
+    if (this.grid) this.grid.w.fill(0);
+    this.dirty = true;
   }
   /* finished piece as RGBA pixels (rows top→bottom) */
   exportPixels(scale) {
