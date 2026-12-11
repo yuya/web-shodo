@@ -873,9 +873,13 @@ class InkEngine {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbS[this.cur]); gl.viewport(0, 0, this.W, this.H); gl.disable(gl.BLEND);
-    this._use(this.pDec, { uSim: [this.W, this.H] }, { uI: t });
-    gl.bindVertexArray(this.vFull); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+    // both ping-pong buffers: the sim swaps them per tile, so a stale one shows up as flickering squares
+    gl.disable(gl.BLEND);
+    for (const fb of this.fbS) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, this.W, this.H);
+      this._use(this.pDec, { uSim: [this.W, this.H] }, { uI: t });
+      gl.bindVertexArray(this.vFull); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+    }
     gl.deleteTexture(t);
     this.activeUntil.fill(0); this.wasActive.fill(0); this.drips.length = 0;
     if (this.grid) this.grid.w.fill(0);

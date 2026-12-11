@@ -22,6 +22,15 @@ marker = '{\n/*__SCRIPT__*/\n}'
 assert marker in html, 'script placeholder missing in src/index.html'
 html = html.replace(marker, js)
 
+# version stamp shown at the bottom of the ⋯ menu (to tell whether a phone has the latest build)
+import datetime, subprocess
+try:
+    rev = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+except Exception:
+    rev = ''
+jst = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime('%m/%d %H:%M')
+html = html.replace('__BUILD__', f'{jst}' + (f' · {rev}' if rev else ''))
+
 out = os.path.join(ROOT, 'dist' if test else 'public', 'test.html' if test else 'index.html')
 os.makedirs(os.path.dirname(out), exist_ok=True)
 with open(out, 'w', encoding='utf-8') as f:

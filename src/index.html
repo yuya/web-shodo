@@ -131,6 +131,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 </div>
 
 <style>
+.mver{margin:4px 12px 4px;font:400 12px/1.4 var(--font);color:var(--label-2);text-align:right}
 .scrim{position:fixed;inset:0;background:var(--scrim);opacity:0;transition:opacity .3s;z-index:20}
 .scrim.on{opacity:1}
 .menu{position:fixed;z-index:30;min-width:230px;border-radius:16px;padding:6px;transform-origin:top right;transform:scale(.9);opacity:0;transition:transform .25s var(--ease),opacity .2s}
@@ -221,6 +222,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   <button class="mi" role="menuitem" id="miHelp">書き方のこつ<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2-2.4 3.6"/><circle cx="12" cy="17" r=".9" fill="currentColor"/></svg></button>
   <div class="msep"></div>
   <button class="mi danger" role="menuitem" id="miNew">新しい紙にする<svg class="i" viewBox="0 0 24 24"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/></svg></button>
+  <p class="mver">版 __BUILD__</p>
 </div>
 
 <section class="sheet" id="guideSheet" role="dialog" aria-modal="true" aria-labelledby="gT" hidden>

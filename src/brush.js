@@ -88,8 +88,8 @@ class Brush {
     // so a 溜め before a はらい carries into the sweep and tapers along it
     if (Math.hypot(x1 - this.anc[0], y1 - this.anc[1]) > 4 * c.simPerCss) { this.anc[0] = x1; this.anc[1] = y1; this.hold = 0; }
     else this.hold += dt;
-    if (this.hold > 0.06) this.press = Math.min(1, this.press + dt / 0.9);
-    else this.press *= Math.exp(-len / (c.R * 10 + 1));
+    if (this.hold > 0.06) this.press = Math.min(1, this.press + dt / 0.8);
+    else this.press *= Math.exp(-len / (c.R * 16 + 1));
     if (lift) this.p = lift.p;
     else {
       let pt;
@@ -99,7 +99,7 @@ class Brush {
       pt *= 0.16 + 0.84 * smooth(0, 95, this.tProc - this.t0);
       this.p += (pt - this.p) * (1 - Math.exp(-dt / 0.028));
     }
-    const pressK = (0.8 + 0.6 * this.press) * Math.pow(this.areaK, 0.8);
+    const pressK = (0.78 + 0.8 * this.press) * Math.pow(this.areaK, 0.8);
     const r = c.R * (c.tip * Math.min(1, this.p * 5) + (1 - c.tip) * Math.pow(this.p, 1.15)) * pressK;
     const dry = clamp(c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.62, 0.03, this.L)) + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
     const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p);
