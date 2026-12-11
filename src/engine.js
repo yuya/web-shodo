@@ -658,10 +658,14 @@ class InkEngine {
       this._ensureSaved(tiles);
       const d = this._rects(tiles.length);
       tiles.forEach((t, i) => { const o = i * 6; d[o] = (t % this.tx) * TS; d[o + 1] = Math.floor(t / this.tx) * TS; d[o + 2] = TS; d[o + 3] = TS; d[o + 4] = d[o]; d[o + 5] = d[o + 1]; });
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbD[this.cur]); gl.viewport(0, 0, this.W, this.H);
+      // into both ping-pong buffers: where the stroke began may have settled already (a long stroke),
+      // and a settled tile that differs between the two shows up as a blinking square
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      this._use(this.pMerge, { uTarget: [this.W, this.H], uA: this.strokeA }, { uC: this.Ct });
-      this._drawTiles(d, tiles.length);
+      for (const fb of this.fbD) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, this.W, this.H);
+        this._use(this.pMerge, { uTarget: [this.W, this.H], uA: this.strokeA }, { uC: this.Ct });
+        this._drawTiles(d, tiles.length);
+      }
       gl.disable(gl.BLEND);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbC); gl.viewport(0, 0, this.W, this.H);
