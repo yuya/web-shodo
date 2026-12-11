@@ -94,15 +94,13 @@ class Brush {
     else {
       let pt;
       if (c.pen && penP >= 0) pt = Math.pow(clamp(penP, 0, 1), 0.85) * (1 - 0.2 * smooth(300, 2000, this.v));
-      // finger / mouse: width falls with the square root of speed (most responsive when slow,
-      // gentle when fast) and never below about half — one predictable curve, nothing stacked on it.
-      // ~1300 css px/s and faster gives the thinnest line, slower than ~40 px/s the thickest.
-      else pt = clamp(1.1 - 0.0167 * Math.sqrt(this.v), 0.5, 1);
+      else pt = 1 - 0.64 * smooth(60, 1500, this.v);
+      pt += (1 - pt) * 0.6 * this.press; // a pressed-down brush doesn't thin out just because the hand speeds up
       pt *= 0.16 + 0.84 * smooth(0, 95, this.tProc - this.t0);
-      this.p += (pt - this.p) * (1 - Math.exp(-dt / 0.045));
+      this.p += (pt - this.p) * (1 - Math.exp(-dt / 0.028));
     }
-    const pressK = (0.95 + 0.12 * this.press) * Math.pow(this.areaK, 0.8);
-    const r = c.R * (c.tip * Math.min(1, this.p * 5) + (1 - c.tip) * this.p) * pressK;
+    const pressK = (0.88 + 0.32 * this.press) * Math.pow(this.areaK, 0.8);
+    const r = c.R * (c.tip * Math.min(1, this.p * 5) + (1 - c.tip) * Math.pow(this.p, 1.15)) * pressK;
     const dry = clamp(c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.62, 0.03, this.L)) + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
     const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p);
     const mm2 = (2 * r * len + Math.PI * r * r * dt * 2.2) / (c.ppm * c.ppm);
