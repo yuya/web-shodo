@@ -43,7 +43,12 @@ const GFONTS = {
   kaisho: { label: '楷書', family: 'Yuji Syuku', pkg: 'yuji-syuku@5.3.2' },
   gyosho: { label: '行書', family: 'Yuji Mai', pkg: 'yuji-mai@5.3.2' },
   kofu: { label: '古風', family: 'Yuji Boku', pkg: 'yuji-boku@5.3.2' },
+  // licensed for images only: outlines come from our own server (/api/glyphs), the font file never ships
+  tamanegi: { label: '玉ねぎ激', server: 'tamanegi-geki' },
+  ounen: { label: '桜鯰', server: 'ounen' },
 };
+let serverFonts = new Set();
+const fontReady = (key) => !!GFONTS[key] && (!GFONTS[key].server || serverFonts.has(GFONTS[key].server));
 const DEF = { v: 1, bstep: 9, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, tipsSeen: false };
 
 const KEY = 'kakizome.v1';
@@ -158,6 +163,7 @@ const toSim = (cx, cy) => [(cx - view.rect.x) / view.rect.w * eng.W, (cy - view.
 const fontCss = {};
 function ensureFont(key) {
   const f = GFONTS[key];
+  if (f.server) return f;
   if (!fontCss[key]) fontCss[key] = new Promise((res) => {
     const l = document.createElement('link'); l.rel = 'stylesheet';
     l.href = `https://cdn.jsdelivr.net/npm/@fontsource/${f.pkg}/400.css`;
@@ -167,16 +173,36 @@ function ensureFont(key) {
   });
   return f;
 }
+const glyphCache = {};
+async function serverGlyphs(id, chars) {
+  const c = glyphCache[id] || (glyphCache[id] = {});
+  const need = [...new Set(chars)].filter(ch => !(ch in c));
+  if (need.length) {
+    try {
+      const r = await fetch(`/api/glyphs?f=${encodeURIComponent(id)}&t=${encodeURIComponent(need.join(''))}`);
+      const j = r.ok ? await r.json() : null;
+      need.forEach(ch => { c[ch] = j && j.glyphs ? (j.glyphs[ch] || null) : undefined; if (c[ch] === undefined) delete c[ch]; });
+      if (j && j.glyphs) need.forEach(ch => { if (!(ch in c)) c[ch] = null; });
+    } catch (e) { /* offline: fall back to 楷書 */ }
+  }
+  return c;
+}
+const pathCache = new Map();
+const path2d = (d) => { let p = pathCache.get(d); if (!p) { p = new Path2D(d); pathCache.set(d, p); } return p; };
 let guideTicket = 0;
 async function drawGuide() {
   if (!eng || !eng.kind) return;
-  const g = S.guide, f = ensureFont(g.font), ticket = ++guideTicket;
+  const g = S.guide, fkey = fontReady(g.font) ? g.font : 'kaisho', ticket = ++guideTicket;
+  const f = ensureFont(fkey), fb = ensureFont('kaisho');
   const lines = (g.text || '').split('\n').map(l => Array.from(l.replace(/\s+/g, ''))).filter(l => l.length);
   const text = lines.flat(), name = Array.from((g.name || '').replace(/\s+/g, ''));
+  let sg = null;
   if (g.show && (text.length || name.length)) {
     try {
-      await fontCss[g.font];
-      await Promise.race([document.fonts.load(`400 64px "${f.family}"`, text.concat(name).join('') || '永'), new Promise(r => setTimeout(r, 4000))]);
+      if (f.server) sg = await serverGlyphs(f.server, text.concat(name));
+      const fam0 = f.server ? fb.family : f.family;
+      await fontCss[f.server ? 'kaisho' : fkey];
+      await Promise.race([document.fonts.load(`400 64px "${fam0}"`, text.concat(name).join('') || '永'), new Promise(r => setTimeout(r, 4000))]);
     } catch (e) { /* fallback face */ }
   }
   if (ticket !== guideTicket || !eng.kind) return;
@@ -186,7 +212,7 @@ async function drawGuide() {
   const x = cv.getContext('2d');
   x.fillStyle = '#000'; x.fillRect(0, 0, GW, GH);
   x.globalCompositeOperation = 'lighter';
-  const fam = `"${f.family}","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif`;
+  const fam = `"${f.server ? fb.family : f.family}","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif`;
   const top = k.h * 0.075, bot = k.h * 0.925, hasName = name.length > 0;
   const left = k.w * (hasName ? 0.25 : 0.08), right = k.w * 0.93;
   const n = text.length;
@@ -211,6 +237,12 @@ async function drawGuide() {
     x.save(); x.translate(cx * sc, cy * sc);
     if ('ー〜～－…‥—―'.includes(ch)) x.rotate(Math.PI / 2);
     if ('、。，．'.includes(ch)) x.translate(size * sc * 0.32, -size * sc * 0.3);
+    const sv = sg && sg[ch];
+    if (sv) { // server outline (px for a 1000px font, y down): centre its ink box
+      const k2 = size * sc / 1000;
+      x.scale(k2, k2); x.translate(-(sv.x1 + sv.x2) / 2, -(sv.y1 + sv.y2) / 2);
+      x.fill(path2d(sv.d)); x.restore(); return;
+    }
     x.font = `400 ${size * sc}px ${fam}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
     // centre the actual ink box of the glyph (font em-boxes sit low in the Yuji faces)
     const m = x.measureText(ch), a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent;
@@ -244,6 +276,55 @@ async function drawGuide() {
   }
   eng.setGuide(cv);
   needDraw = true; kick();
+  paintPreview();
+  paintFontList();
+}
+
+/* live preview inside the お手本 sheet: the paper with the お手本 as it will show through */
+function paintPreview() {
+  const pc = $('gPrev'), src = drawGuide.cv;
+  if (!pc || !src || !eng || !eng.kind || !(openSheet && openSheet.id === 'guideSheet')) return;
+  const k = eng.kind, box = pc.parentElement.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const ch = Math.max(120, box.height - 4), cw = Math.min(box.width - 4, ch * k.w / k.h), hh = cw * k.h / k.w;
+  pc.style.width = cw + 'px'; pc.style.height = hh + 'px';
+  const W = Math.round(cw * dpr), H = Math.round(hh * dpr);
+  if (pc.width !== W || pc.height !== H) { pc.width = W; pc.height = H; }
+  const x = pc.getContext('2d');
+  x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, W, H);
+  const id = x.getImageData(0, 0, W, H), a = id.data, g = S.guide;
+  const op = g.show ? g.opacity : 0, gop = g.show && g.grid ? op * 0.55 : 0;
+  const tint = g.color === 'shu' ? [0.98, 0.42, 0.3] : [0.42, 0.42, 0.44], P = k.rgb;
+  for (let i = 0; i < a.length; i += 4) {
+    const t = Math.min(1, a[i] / 255 * op * 1.25), gr = a[i + 1] / 255 * gop;
+    for (let c = 0; c < 3; c++) a[i + c] = P[c] * (1 - t * (1 - tint[c])) * (1 - gr * 0.5);
+    a[i + 3] = 255;
+  }
+  x.putImageData(id, 0, 0);
+  if (k.border) { x.strokeStyle = '#c9a54a'; x.lineWidth = Math.max(2, W * 0.025); x.strokeRect(x.lineWidth / 2, x.lineWidth / 2, W - x.lineWidth, H - x.lineWidth); }
+}
+
+/* font list: each row shows the お手本 text in that face */
+function sampleText() { const t = Array.from((S.guide.text || '').replace(/\s+/g, '')); return (t.length ? t : ['永']).slice(0, 4); }
+async function paintFontList() {
+  const el = $('gFontList'); if (!el || !(openSheet && openSheet.id === 'guideSheet')) return;
+  const chars = sampleText(), keys = Object.keys(GFONTS).filter(fontReady);
+  const esc = (c) => c.replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
+  const rows = await Promise.all(keys.map(async (key) => {
+    const f = GFONTS[key];
+    let sample;
+    if (f.server) {
+      const gl = await serverGlyphs(f.server, chars);
+      sample = `<svg class="fs" viewBox="0 0 ${chars.length * 1000} 1000" preserveAspectRatio="xMinYMid meet" aria-hidden="true">` + chars.map((c, i) => {
+        const v = gl[c]; if (!v) return '';
+        return `<path transform="translate(${i * 1000 + 500} 500) scale(.9) translate(${-(v.x1 + v.x2) / 2} ${-(v.y1 + v.y2) / 2})" d="${v.d}"/>`;
+      }).join('') + '</svg>';
+    } else {
+      ensureFont(key);
+      sample = `<span class="fs" style="font-family:'${f.family}',serif" aria-hidden="true">${esc(chars.join(''))}</span>`;
+    }
+    return `<button role="radio" aria-checked="${S.guide.font === key || (!fontReady(S.guide.font) && key === 'kaisho')}" data-v="${key}"><span class="fl">${f.label}</span>${sample}</button>`;
+  }));
+  if (openSheet && openSheet.id === 'guideSheet') el.innerHTML = rows.join('');
 }
 
 /* ---------- frame loop ---------- */
@@ -507,9 +588,9 @@ toggle('gShow', () => S.guide.show, v => { S.guide.show = v; save(); drawGuide()
 toggle('gGrid', () => S.guide.grid, v => { S.guide.grid = v; save(); drawGuide(); });
 const wrapPaint = segment('gWrap', [['auto', '自動'], ['one', '1行'], ['manual', '改行どおり']], () => S.guide.wrap || 'auto', v => { S.guide.wrap = v; save(); drawGuide(); });
 slider('gSize', () => S.guide.size || 1, v => { S.guide.size = v; save(); guideSoon(); });
-slider('gOpacity', () => S.guide.opacity, v => { S.guide.opacity = v; save(); needDraw = true; kick(); });
-segment('gFont', Object.entries(GFONTS).map(([k, f]) => [k, f.label]), () => S.guide.font, v => { S.guide.font = v; save(); drawGuide(); });
-segment('gColor', [['sumi', '墨'], ['shu', '朱']], () => S.guide.color, v => { S.guide.color = v; save(); needDraw = true; kick(); });
+slider('gOpacity', () => S.guide.opacity, v => { S.guide.opacity = v; save(); needDraw = true; kick(); paintPreview(); });
+$('gFontList').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; S.guide.font = b.dataset.v; save(); $('gFontList').querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-checked', x === b)); drawGuide(); });
+segment('gColor', [['sumi', '墨'], ['shu', '朱']], () => S.guide.color, v => { S.guide.color = v; save(); needDraw = true; kick(); paintPreview(); });
 const chipsPaint = () => { $('gChips').innerHTML = WORDS.map(w => `<button class="chip" aria-pressed="${w === S.guide.text}">${w}</button>`).join(''); };
 $('gChips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; S.guide.text = b.textContent; S.guide.show = true; $('gText').value = S.guide.text; $('gShow').setAttribute('aria-checked', 'true'); save(); chipsPaint(); drawGuide(); });
 $('gText').value = S.guide.text; $('gName').value = S.guide.name;
@@ -539,7 +620,7 @@ const paintPaper = segment('sPaper', Object.values(PAPERS).map(p => [p.id, p.nam
   else go();
 });
 paperNote();
-$('guideBtn').addEventListener('click', () => showSheet('guideSheet'));
+$('guideBtn').addEventListener('click', () => { showSheet('guideSheet'); requestAnimationFrame(() => { paintPreview(); paintFontList(); }); });
 $('setBtn').addEventListener('click', () => showSheet('setSheet'));
 
 /* ---------- alert ---------- */
@@ -669,7 +750,12 @@ $('shareCopy').addEventListener('click', async () => {
 });
 $('shareBtn').addEventListener('click', openShare);
 if (OWN_SITE && location.protocol !== 'file:') {
-  fetch('/api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.ok) $('shareBtn').hidden = false; }).catch(() => {});
+  fetch('/api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j) return;
+    if (j.ok) $('shareBtn').hidden = false;
+    serverFonts = new Set(Array.isArray(j.fonts) ? j.fonts : []);
+    if (GFONTS[S.guide.font] && GFONTS[S.guide.font].server) drawGuide(); else paintFontList();
+  }).catch(() => {});
 }
 
 /* ---------- tips ---------- */

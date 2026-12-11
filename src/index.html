@@ -158,6 +158,15 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .foot{margin:6px 16px 0;font:400 13px/1.45 var(--font);color:var(--label-2)}
 .field{width:100%;min-height:44px;border:0;border-radius:10px;background:var(--fill-2);color:var(--label);padding:0 12px;font:400 17px/1.2 var(--font);-webkit-user-select:text;user-select:text}
 .field.ta{padding:10px 12px;resize:none;line-height:1.45;display:block}
+.gpw{flex:none;height:min(30vh,240px);display:grid;place-items:center;padding:4px 0 10px;border-bottom:.5px solid var(--sep)}
+.gpw canvas{display:block;box-shadow:0 1px 2px rgba(0,0,0,.12),0 4px 14px rgba(0,0,0,.1)}
+.fonts button{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;border:0;background:none;padding:6px 16px;color:var(--label);text-align:left;font:400 17px/1.2 var(--font)}
+.fonts button+button{border-top:.5px solid var(--sep)}
+.fonts .fl{flex:none;width:5.5em}
+.fonts .fs{flex:1;min-width:0;font-size:34px;line-height:1;white-space:nowrap;overflow:hidden;height:40px;display:block}
+.fonts svg.fs{fill:currentColor;height:40px;width:auto;max-width:100%;flex:0 1 auto}
+.fonts button[aria-checked=true]{background:var(--fill-2)}
+.fonts button[aria-checked=true] .fl{font-weight:700;color:var(--accent-text)}
 .r.col>.hint{font-size:13px;color:var(--label-2);margin-top:-2px}
 .field::placeholder{color:var(--label-2)}
 .field:focus{outline:2px solid var(--accent);outline-offset:0}
@@ -210,6 +219,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 <section class="sheet" id="guideSheet" role="dialog" aria-modal="true" aria-labelledby="gT" hidden>
   <div class="grab" aria-hidden="true"></div>
   <div class="sh"><h2 id="gT">お手本</h2><button class="done" data-close>完了</button></div>
+  <div class="gpw" aria-hidden="true"><canvas id="gPrev"></canvas></div>
   <div class="sb">
     <div class="grp"><div class="r"><span id="gShowL">透かしを表示</span><button class="sw2" role="switch" id="gShow" aria-labelledby="gShowL"></button></div></div>
     <p class="foot">半紙の下に敷いたお手本が、うっすら透けて見えます。上からなぞると形がとりやすくなります。保存する画像には写りません。</p>
@@ -218,11 +228,12 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       <div class="r col"><label for="gText">お手本の文字（縦書き）</label><textarea class="field ta" id="gText" rows="2" enterkeyhint="enter" maxlength="20" autocomplete="off" spellcheck="false" placeholder="例：初日の出"></textarea><span class="hint">改行したところで次の行に移ります</span><div class="chips" id="gChips"></div></div>
       <div class="r col"><label for="gName">名前（左下に小さく入ります）</label><input class="field" id="gName" maxlength="14" autocomplete="off" enterkeyhint="done" placeholder="例：小六 山田花子"></div>
     </div>
+    <p class="gh" id="gFontL">書体</p>
+    <div class="grp fonts" id="gFontList" role="radiogroup" aria-labelledby="gFontL"></div>
     <p class="gh">見え方</p>
     <div class="grp">
       <div class="r"><span id="gWrapL">改行</span><div class="seg sm" id="gWrap" role="radiogroup" aria-labelledby="gWrapL"></div></div>
       <div class="r"><label for="gSize">文字の大きさ</label><div class="sl"><span>小</span><input type="range" id="gSize" min="0.6" max="1.2" step="0.02"><span>大</span></div></div>
-      <div class="r"><span id="gFontL">書体</span><div class="seg sm" id="gFont" role="radiogroup" aria-labelledby="gFontL"></div></div>
       <div class="r"><span id="gColL">色</span><div class="seg sm" id="gColor" role="radiogroup" aria-labelledby="gColL"></div></div>
       <div class="r"><label for="gOpacity">濃さ</label><div class="sl"><span>薄</span><input type="range" id="gOpacity" min="0.08" max="0.6" step="0.01"><span>濃</span></div></div>
       <div class="r"><span id="gGridL">マス目</span><button class="sw2" role="switch" id="gGrid" aria-labelledby="gGridL"></button></div>
