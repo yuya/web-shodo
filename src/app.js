@@ -51,7 +51,16 @@ const GFONTS = {
 };
 let serverFonts = new Set();
 const fontReady = (key) => !!GFONTS[key] && (!GFONTS[key].server || serverFonts.has(GFONTS[key].server));
-const DEF = { v: 2, bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, tipsSeen: false };
+/* 手触り (how speed turns into width), in paper millimetres per second so it is the same on every
+   screen, paper and zoom. Real brushwork moves about 20–60 mm/s along a stroke and 150 mm/s and up in
+   a はらい; 標準 gives the everyday width (≈80 %) at 30 mm/s and the full width at 8 mm/s and slower. */
+const FEELS = {
+  slow: { thick: 5, fast: 200, min: 0.45, press: 2.0, wet: 0.4 },
+  std: { thick: 8, fast: 250, min: 0.45, press: 1.6, wet: 0.5 },
+  brisk: { thick: 15, fast: 400, min: 0.4, press: 1.0, wet: 0.7 },
+  old: { thick: 40, fast: 1000, min: 0.36, press: 0.8, wet: 1.0 },
+};
+const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, { thick: 8, fast: 250, min: 0.45, press: 1.6, wet: 0.5 }), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, tipsSeen: false };
 
 const KEY = 'kakizome.v1';
 let S;
@@ -62,6 +71,8 @@ if (!PAPERS[S.paper]) S.paper = 'hanshi';
 if (!(S.bstep >= 1 && S.bstep <= STEPS)) S.bstep = ({ fine: 2, mid: 6, big: 9, huge: 13 })[S.brush] || 9;
 S.bstep = Math.round(S.bstep);
 // v1 → v2: the size scale moved down one step (step 8 is now what 9 was), and 払い補助 became the default
+if (!S.feel || typeof S.feel !== 'object') S.feel = Object.assign({}, DEF.feel);
+for (const k of ['thick', 'fast', 'min', 'press', 'wet']) if (!(S.feel[k] > 0)) S.feel[k] = FEELS.std[k];
 if ((S.v || 1) < 2) { S.bstep = clamp(S.bstep - 1, 1, STEPS); S.harai = true; S.v = 2; }
 if (!GFONTS[S.guide.font]) S.guide.font = 'kaisho';
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
@@ -114,7 +125,7 @@ function strokeCfg(pen) {
     splat: S.splatter ? B.splat * (0.3 + 1.4 * S.amount) : 0,
     dropChance: S.drops ? B.drop * (0.03 + 0.07 * S.amount) : 0,
     A, dens, wet: A.map(v => v * dens * 0.6), wetK: 0.6, wk: 4.2, tau: 0.0018,
-    load0: clamp(0.42 + 0.95 * S.amount, 0.42, 1), harai: !!S.harai,
+    load0: clamp(0.42 + 0.95 * S.amount, 0.42, 1), harai: !!S.harai, feel: S.feel,
     ppm: eng.ppm, simPerCss: eng.W / view.rect.w, pen, rand, seed: rand() * 100,
   };
 }
@@ -343,6 +354,7 @@ function frame() {
   acc += Math.min(0.1, (now - lastT) / 1000); lastT = now;
   if (brush && stab) stabAdvance(now);
   if (brush) brush.update(now, false);
+  if (brush && S.feel.hud) { const h = $('hud'); h.hidden = false; h.textContent = `${Math.round(brush.vmm)} mm/秒 ・ 太さ ${Math.round(brush.p * 100)}% ・ 溜め ${Math.round(brush.press * 100)}%`; }
   let n = 0;
   while (acc >= STEP && n < 3) { eng.step(rand, scratch); acc -= STEP; n++; }
   if (n === 3) acc = Math.min(acc, STEP);
@@ -414,6 +426,7 @@ function beginStroke(e) {
 function endStroke(t) {
   if (!brush) return;
   if (stab) { t = stabFinish(t); stab = null; }
+  if (S.feel.hud) { clearTimeout(endStroke.hudT); endStroke.hudT = setTimeout(() => { if (!brush) $('hud').hidden = true; }, 1500); }
   brush.end(t); brush = null; strokeId = null; sheetChanged = true;
   updateUndo(); kick();
 }
@@ -658,6 +671,19 @@ slider('sDensity', () => S.density, v => { S.density = v; save(); });
 slider('sAmount', () => S.amount, v => { S.amount = v; save(); });
 slider('sKasure', () => S.kasure, v => { S.kasure = v; save(); });
 slider('sBleed', () => S.bleed, v => { S.bleed = v; save(); applySim(); });
+/* 手触り調整（開発用） */
+const FEEL_KEYS = [['fThick', 'thick', v => `${v} mm/秒`], ['fFast', 'fast', v => `${v} mm/秒`], ['fMin', 'min', v => `${Math.round(v * 100)}%`], ['fPress', 'press', v => `${(+v).toFixed(1)} 秒`], ['fWet', 'wet', v => `${Math.round(v * 100)}%`]];
+const feelPaints = [];
+const paintFeelValues = () => FEEL_KEYS.forEach(([id, k, f]) => { $(id + 'V').textContent = f(S.feel[k]); });
+FEEL_KEYS.forEach(([id, k]) => feelPaints.push(slider(id, () => S.feel[k], v => { S.feel[k] = v; S.feel.preset = 'custom'; $('fPreset').value = 'custom'; paintFeelValues(); save(); })));
+$('fPreset').value = S.feel.preset;
+$('fPreset').addEventListener('change', (e) => {
+  const v = e.target.value; S.feel.preset = v;
+  if (FEELS[v]) Object.assign(S.feel, FEELS[v]);
+  feelPaints.forEach(p => p()); paintFeelValues(); save();
+});
+paintFeelValues();
+toggle('fHud', () => S.feel.hud, v => { S.feel.hud = v; save(); if (!v) $('hud').hidden = true; });
 segment('sStab', [['off', 'なし'], ['low', '弱'], ['mid', '中'], ['high', '強']], () => S.stab || 'off', v => { S.stab = v; save(); });
 toggle('sHarai', () => S.harai, v => { S.harai = v; save(); });
 toggle('sSplatter', () => S.splatter, v => { S.splatter = v; save(); });

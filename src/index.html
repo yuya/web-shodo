@@ -168,6 +168,9 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .fonts svg.fs{fill:currentColor;height:40px;width:auto;max-width:100%;flex:0 1 auto}
 .fonts button[aria-checked=true]{background:var(--fill-2)}
 .fonts button[aria-checked=true] .fl{font-weight:700;color:var(--accent-text)}
+.sel{font:400 15px/1.2 var(--font);color:var(--accent-text);background:none;border:0;text-align:right;max-width:60%;-webkit-appearance:none;appearance:none;padding:8px 0}
+.fv{font-weight:400;color:var(--label-2);font-variant-numeric:tabular-nums;margin-left:6px}
+.hud{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 72px);transform:translateX(-50%);z-index:5;padding:6px 12px;border-radius:12px;background:rgba(0,0,0,.62);color:#fff;font:400 13px/1.3 var(--font);font-variant-numeric:tabular-nums;pointer-events:none}
 .r.col>.hint{font-size:13px;color:var(--label-2);margin-top:-2px}
 .field::placeholder{color:var(--label-2)}
 .field:focus{outline:2px solid var(--accent);outline-offset:0}
@@ -281,6 +284,23 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <p class="gh">用紙</p>
     <div class="grp"><div class="r"><span id="sPaperL">紙</span><div class="seg sm" id="sPaper" role="radiogroup" aria-labelledby="sPaperL"></div></div></div>
     <p class="foot" id="paperNote"></p>
+    <p class="gh">手触り調整（開発用）</p>
+    <div class="grp">
+      <div class="r"><label for="fPreset">プリセット</label><select class="sel" id="fPreset">
+        <option value="slow">ゆったり（本物の書道寄り）</option>
+        <option value="std">標準</option>
+        <option value="brisk">きびきび</option>
+        <option value="old">以前の版</option>
+        <option value="custom">カスタム</option>
+      </select></div>
+      <div class="r"><label for="fThick">一番太くなる速さ <b class="fv" id="fThickV"></b></label><div class="sl"><span>遅い</span><input type="range" id="fThick" min="2" max="60" step="1"><span>速い</span></div></div>
+      <div class="r"><label for="fFast">一番細くなる速さ <b class="fv" id="fFastV"></b></label><div class="sl"><span>遅い</span><input type="range" id="fFast" min="80" max="1200" step="10"><span>速い</span></div></div>
+      <div class="r"><label for="fMin">一番細いときの太さ <b class="fv" id="fMinV"></b></label><div class="sl"><span>細い</span><input type="range" id="fMin" min="0.25" max="0.8" step="0.01"><span>太い</span></div></div>
+      <div class="r"><label for="fPress">溜めにかかる時間 <b class="fv" id="fPressV"></b></label><div class="sl"><span>短い</span><input type="range" id="fPress" min="0.3" max="4" step="0.1"><span>長い</span></div></div>
+      <div class="r"><label for="fWet">止めたときのにじみ <b class="fv" id="fWetV"></b></label><div class="sl"><span>少</span><input type="range" id="fWet" min="0.1" max="1" step="0.05"><span>多</span></div></div>
+      <div class="r"><span id="fHudL">書いている速さを表示</span><button class="sw2" role="switch" id="fHud" aria-labelledby="fHudL"></button></div>
+    </div>
+    <p class="foot">速さは紙の上の実寸（mm/秒）です。本物の書道の送筆は秒速20〜60mmほど、払いで150mm以上。「標準」は秒速30mmで普段の太さ（約8割）、秒速8mm以下で一番太くなります。</p>
   </div>
 </section>
 
@@ -293,6 +313,8 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <button class="btn pri" id="saveGo">PNGで保存</button>
   </div>
 </section>
+
+<div class="hud" id="hud" hidden></div>
 
 <section class="sheet" id="shareSheet" role="dialog" aria-modal="true" aria-labelledby="shT" hidden>
   <div class="grab" aria-hidden="true"></div>

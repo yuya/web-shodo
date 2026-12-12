@@ -20,7 +20,7 @@ class Brush {
     this.pts = [{ x, y, t, p: pr }];
     this.press = 0.35; this.anc = [x, y]; this.hold = 0; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
     this.k = 0; this.tProc = t; this.t0 = t;
-    this.pos = [x, y]; this.p = 0; this.v = 0; this.L = c.load0 ?? 1; this.arc = 0; this.still = 0;
+    this.pos = [x, y]; this.p = 0; this.v = 0; this.vmm = 0; this.L = c.load0 ?? 1; this.arc = 0; this.still = 0;
     this.rPrev = c.R * c.tip; this.dPrev = 0; this.dir = [0.8, 0.6]; this.angPrev = null;
     this.buf = new Float32Array(16 * 1024); this.n = 0;
     this.sbuf = new Float32Array(16 * 128); this.sn = 0;
@@ -81,25 +81,32 @@ class Brush {
     const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
     const vCss = len / Math.max(dt, 1e-4) / c.simPerCss;
     this.v += (vCss - this.v) * (1 - Math.exp(-dt / 0.03));
+    const vMm = len / Math.max(dt, 1e-4) / c.ppm; // speed on the paper itself, mm/s
+    this.vmm += (vMm - this.vmm) * (1 - Math.exp(-dt / 0.03));
+    const F = c.feel || { thick: 8, fast: 250, min: 0.45, press: 1.6, wet: 0.5 };
     if (len > 1e-3) this.dir = [dx / len, dy / len];
     // stroke direction as an angle at each end of the segment: the start takes the previous
     // segment's direction, so neighbours agree where they meet and かすれ streaks run on unbroken
     let ang = Math.atan2(this.dir[1], this.dir[0]);
     if (this.angPrev !== null) { while (ang - this.angPrev > Math.PI) ang -= 2 * Math.PI; while (ang - this.angPrev < -Math.PI) ang += 2 * Math.PI; }
     const ang0 = this.angPrev === null ? ang : this.angPrev;
-    this.still = this.v < 30 ? this.still + dt : Math.max(0, this.still - dt * 4);
+    this.still = this.vmm < F.thick * 0.75 ? this.still + dt : Math.max(0, this.still - dt * 4);
     // 押し込み: builds while the brush stays put (a finger always wobbles a little, so "put" means
     // within ~4 css px of where it settled), full in ~0.9 s; released only by distance travelled,
     // so a 溜め before a はらい carries into the sweep and tapers along it
     if (Math.hypot(x1 - this.anc[0], y1 - this.anc[1]) > 4 * c.simPerCss) { this.anc[0] = x1; this.anc[1] = y1; this.hold = 0; }
     else this.hold += dt;
-    if (this.hold > 0.06) this.press = Math.min(1, this.press + dt / 0.8);
+    if (this.hold > 0.06) this.press = Math.min(1, this.press + dt / F.press);
     else this.press *= Math.exp(-len / (c.R * 16 + 1));
     if (lift) this.p = lift.p;
     else {
       let pt;
       if (c.pen && penP >= 0) pt = Math.pow(clamp(penP, 0, 1), 0.85) * (1 - 0.2 * smooth(300, 2000, this.v));
-      else pt = 1 - 0.64 * smooth(60, 1500, this.v);
+      else {
+        // full width at F.thick mm/s and slower, thinnest (F.min) at F.fast and faster, eased on a log scale
+        const t = clamp(Math.log(Math.max(this.vmm, 0.1) / F.thick) / Math.log(F.fast / F.thick), 0, 1);
+        pt = 1 - (1 - F.min) * t * t * (3 - 2 * t);
+      }
       pt += (1 - pt) * 0.6 * this.press; // a pressed-down brush doesn't thin out just because the hand speeds up
       pt *= 0.16 + 0.84 * smooth(0, 95, this.tProc - this.t0);
       this.p += (pt - this.p) * (1 - Math.exp(-dt / 0.028));
@@ -107,7 +114,8 @@ class Brush {
     const pressK = (0.88 + 0.32 * this.press) * Math.pow(this.areaK, 0.8);
     const r = c.R * (c.tip * Math.min(1, this.p * 5) + (1 - c.tip) * Math.pow(this.p, 1.15)) * pressK;
     const dry = clamp(c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.4, 0.02, this.L)) + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
-    const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p);
+    // a brush resting in one place keeps feeding ink into the paper; F.wet sets how fast that pool grows
+    const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p) * (F.wet + (1 - F.wet) * smooth(0, F.thick, this.vmm));
     const mm2 = (2 * r * len + Math.PI * r * r * dt * 2.2) / (c.ppm * c.ppm);
     this.L = Math.max(0, this.L - mm2 * (0.35 + 0.65 * flow / c.flow) / c.cap);
     if (this.n >= 1024) this._flush();
