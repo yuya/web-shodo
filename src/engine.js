@@ -770,7 +770,10 @@ class InkEngine {
       const end = d.vol < 1.2 * ppm * ppm || (d.age > 0.25 && d.v < 2 * ppm) || d.y > this.H + 4;
       const o = n * 16;
       out[o] = x0; out[o + 1] = y0; out[o + 2] = d.x; out[o + 3] = d.y;
-      out[o + 4] = end ? Math.max(rw * 1.6, d.r0 * 1.05) : rw; out[o + 5] = end ? 1.6 : 0.8; out[o + 6] = end ? 0.9 : 0.55; out[o + 7] = Math.random();
+      // each frame lays a capsule from the last position: while the drip is still slow they pile up
+      // on the same spot, so scale the deposit by how far it actually moved (else 紅 piles up to black)
+      const fr = end ? 1 : clamp(ds / (2 * rw), 0.04, 1);
+      out[o + 4] = end ? Math.max(rw * 1.6, d.r0 * 1.05) : rw; out[o + 5] = end ? 1.6 : 0.8 * fr; out[o + 6] = end ? 0.9 : 0.55 * fr; out[o + 7] = Math.random();
       out[o + 8] = 5; out[o + 9] = end ? 0.06 : 0.02; out[o + 10] = 0; out[o + 11] = 0;
       out[o + 12] = d.ink[0]; out[o + 13] = d.ink[1]; out[o + 14] = d.ink[2]; out[o + 15] = p.wetK;
       n++;
