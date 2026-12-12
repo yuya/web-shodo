@@ -137,7 +137,9 @@ void main(){
   if(len<=0.0) discard;
   float tC=len*vB.z;
   vec2 dv=p1-p0; float dl=length(dv);
-  vec2 dir=dl>1e-3?dv/dl:vC.zw, nrm=vec2(-dir.y,dir.x);
+  // direction eased from the previous segment's (vC.z) to this one's (vC.w): continuous along the curve
+  float ang=mix(vC.z,vC.w,sm);
+  vec2 dir=vec2(cos(ang),sin(ang)), nrm=vec2(-dir.y,dir.x);
   vec2 cen=p0+dv*sm;
   float Rm=max(R0+dR*sm,1e-3);
   float rho=length(uM*(q-cen))/Rm;

@@ -108,7 +108,7 @@ function strokeCfg(pen) {
   const B = brushAt(S.bstep), Rmm = B.R;
   const A = inkA(), dens = 0.1 + 0.9 * Math.pow(S.density, 1.35), dilute = 1 + 0.9 * (1 - S.density);
   return {
-    R: Rmm * eng.ppm, tip: B.tip, aniso: 1, angle: 0.6, cap: B.cap * Rmm * Rmm * (0.45 + 1.1 * S.amount),
+    R: Rmm * eng.ppm, tip: B.tip, aniso: 1, angle: 0.6, cap: B.cap * Rmm * Rmm * (0.7 + 2.3 * S.amount), // 多め ≈ a whole long stroke of 太筆 across the 半紙
     lanes: clamp(2 * Rmm * B.lanes, 6, 90), rough: (0.25 + 0.016 * Rmm) * eng.ppm,
     flow: (0.7 + 0.6 * S.amount) * dilute, kas: 0.3 + 1.4 * S.kasure,
     splat: S.splatter ? B.splat * (0.3 + 1.4 * S.amount) : 0,

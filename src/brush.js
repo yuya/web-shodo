@@ -21,7 +21,7 @@ class Brush {
     this.press = 0.35; this.anc = [x, y]; this.hold = 0; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
     this.k = 0; this.tProc = t; this.t0 = t;
     this.pos = [x, y]; this.p = 0; this.v = 0; this.L = c.load0 ?? 1; this.arc = 0; this.still = 0;
-    this.rPrev = c.R * c.tip; this.dPrev = 0; this.dir = [0.8, 0.6];
+    this.rPrev = c.R * c.tip; this.dPrev = 0; this.dir = [0.8, 0.6]; this.angPrev = null;
     this.buf = new Float32Array(16 * 1024); this.n = 0;
     this.sbuf = new Float32Array(16 * 128); this.sn = 0;
     eng.beginStroke({ A: c.A, dens: c.dens, wet: c.wet, wk: c.wk, tau: c.tau, lanes: c.lanes, rough: c.rough, aniso: c.aniso, angle: c.angle, seed: c.seed });
@@ -82,6 +82,11 @@ class Brush {
     const vCss = len / Math.max(dt, 1e-4) / c.simPerCss;
     this.v += (vCss - this.v) * (1 - Math.exp(-dt / 0.03));
     if (len > 1e-3) this.dir = [dx / len, dy / len];
+    // stroke direction as an angle at each end of the segment: the start takes the previous
+    // segment's direction, so neighbours agree where they meet and かすれ streaks run on unbroken
+    let ang = Math.atan2(this.dir[1], this.dir[0]);
+    if (this.angPrev !== null) { while (ang - this.angPrev > Math.PI) ang -= 2 * Math.PI; while (ang - this.angPrev < -Math.PI) ang += 2 * Math.PI; }
+    const ang0 = this.angPrev === null ? ang : this.angPrev;
     this.still = this.v < 30 ? this.still + dt : Math.max(0, this.still - dt * 4);
     // 押し込み: builds while the brush stays put (a finger always wobbles a little, so "put" means
     // within ~4 css px of where it settled), full in ~0.9 s; released only by distance travelled,
@@ -101,7 +106,7 @@ class Brush {
     }
     const pressK = (0.88 + 0.32 * this.press) * Math.pow(this.areaK, 0.8);
     const r = c.R * (c.tip * Math.min(1, this.p * 5) + (1 - c.tip) * Math.pow(this.p, 1.15)) * pressK;
-    const dry = clamp(c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.62, 0.03, this.L)) + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
+    const dry = clamp(c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.4, 0.02, this.L)) + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
     const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p);
     const mm2 = (2 * r * len + Math.PI * r * r * dt * 2.2) / (c.ppm * c.ppm);
     this.L = Math.max(0, this.L - mm2 * (0.35 + 0.65 * flow / c.flow) / c.cap);
@@ -109,10 +114,10 @@ class Brush {
     const o = this.n * 16, b = this.buf;
     b[o] = x0; b[o + 1] = y0; b[o + 2] = x1; b[o + 3] = y1;
     b[o + 4] = this.rPrev; b[o + 5] = r; b[o + 6] = dt; b[o + 7] = flow;
-    b[o + 8] = this.dPrev; b[o + 9] = dry; b[o + 10] = this.dir[0]; b[o + 11] = this.dir[1];
+    b[o + 8] = this.dPrev; b[o + 9] = dry; b[o + 10] = ang0; b[o + 11] = ang;
     b[o + 12] = this.arc; b[o + 13] = len; b[o + 14] = this.p; b[o + 15] = this.still;
     this.n++;
-    this.rPrev = r; this.dPrev = dry; this.arc += len; this.pos[0] = x1; this.pos[1] = y1; this.tProc += dt * 1000;
+    this.rPrev = r; this.dPrev = dry; this.angPrev = ang; this.arc += len; this.pos[0] = x1; this.pos[1] = y1; this.tProc += dt * 1000;
   }
   _flush() {
     if (this.n) { this.e.stamp(this.buf, this.n); this.n = 0; }
