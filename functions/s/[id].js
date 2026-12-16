@@ -12,7 +12,8 @@ export async function onRequestGet({ params, env, request }) {
   const origin = env.PUBLIC_ORIGIN || new URL(request.url).origin;
   const page = `${origin}/s/${id}`;
   const og = `${origin}/i/${id}/og.jpg`;
-  const img = `${origin}/i/${id}/img.jpg`;
+  const webp = await env.SHODO.head(`s/${id}/img.webp`);
+  const img = `${origin}/i/${id}/img.${webp ? 'webp' : 'jpg'}`;
   const title = 'Web書道 — 書き初め';
   const desc = '指やペンで、本物の墨のようににじむ書き初め。あなたも一筆どうぞ。';
 

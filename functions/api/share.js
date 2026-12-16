@@ -1,4 +1,4 @@
-// POST /api/share  (multipart: og = 1200x630 JPEG card, img = the work as JPEG)
+// POST /api/share  (multipart: og = 1200x630 JPEG card, img = the work as WebP or JPEG)
 // Stores both in R2 under s/<id>/ and returns the share page URL.
 
 const LIMITS = { og: 1.5 * 1024 * 1024, img: 6 * 1024 * 1024 };
@@ -12,6 +12,7 @@ function newId(n = 10) {
 }
 
 const isJpeg = (u8) => u8.length > 3 && u8[0] === 0xff && u8[1] === 0xd8 && u8[2] === 0xff;
+const isWebp = (u8) => u8.length > 12 && String.fromCharCode(...u8.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...u8.subarray(8, 12)) === 'WEBP';
 
 const bad = (error, status = 400) => Response.json({ error }, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -34,17 +35,19 @@ export async function onRequestPost({ request, env }) {
     if (!f || typeof f.arrayBuffer !== 'function') return bad(`missing_${key}`);
     if (f.size > LIMITS[key]) return bad(`${key}_too_large`, 413);
     const buf = new Uint8Array(await f.arrayBuffer());
-    if (!isJpeg(buf)) return bad(`${key}_not_jpeg`);
-    files[key] = buf;
+    // the OG card must be JPEG (crawlers); the full image may be WebP
+    const type = isJpeg(buf) ? 'jpg' : key === 'img' && isWebp(buf) ? 'webp' : '';
+    if (!type) return bad(`${key}_bad_type`);
+    files[key] = { buf, type };
   }
 
   const id = newId();
   const meta = { created: new Date().toISOString() };
-  const put = (name, body) => env.SHODO.put(`s/${id}/${name}`, body, {
-    httpMetadata: { contentType: 'image/jpeg', cacheControl: 'public, max-age=31536000, immutable' },
+  const put = (name, f) => env.SHODO.put(`s/${id}/${name}.${f.type}`, f.buf, {
+    httpMetadata: { contentType: f.type === 'webp' ? 'image/webp' : 'image/jpeg', cacheControl: 'public, max-age=31536000, immutable' },
     customMetadata: meta,
   });
-  await Promise.all([put('og.jpg', files.og), put('img.jpg', files.img)]);
+  await Promise.all([put('og', files.og), put('img', files.img)]);
 
   const base = env.PUBLIC_ORIGIN || new URL(request.url).origin;
   return Response.json({ id, url: `${base}/s/${id}` }, { headers: { 'cache-control': 'no-store' } });

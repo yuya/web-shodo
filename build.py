@@ -16,7 +16,7 @@ def read(*p):
 
 
 html = read('src', 'index.html')
-js = "(() => {\n'use strict';\n" + read('src', 'engine.js') + "\n" + read('src', 'brush.js') + "\n" + read('src', 'app.js') + "\n})();"
+js = "(() => {\n'use strict';\n" + read('src', 'engine.js') + "\n" + read('src', 'brush.js') + "\n" + read('src', 'encode.js') + "\n" + read('src', 'app.js') + "\n})();"
 js = js.replace('/*__TEST__*/', read('test', 'hook.js') if test else '')
 marker = '{\n/*__SCRIPT__*/\n}'
 assert marker in html, 'script placeholder missing in src/index.html'

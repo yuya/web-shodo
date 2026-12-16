@@ -1,7 +1,7 @@
-// GET /i/<id>/og.jpg | /i/<id>/img.jpg  — images straight from R2.
+// GET /i/<id>/og.jpg | /i/<id>/img.jpg | /i/<id>/img.webp  — images straight from R2.
 
 const ID = /^[A-Za-z0-9]{10}$/;
-const FILES = new Set(['og.jpg', 'img.jpg']);
+const FILES = new Set(['og.jpg', 'img.jpg', 'img.webp']);
 
 export async function onRequestGet({ params, env }) {
   const { id, file } = params;
@@ -13,7 +13,7 @@ export async function onRequestGet({ params, env }) {
   const headers = new Headers();
   obj.writeHttpMetadata(headers);
   headers.set('etag', obj.httpEtag);
-  headers.set('content-type', 'image/jpeg');
+  headers.set('content-type', file.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
   headers.set('cache-control', 'public, max-age=31536000, immutable');
   headers.set('x-content-type-options', 'nosniff');
   return new Response(obj.body, { headers });

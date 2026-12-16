@@ -740,25 +740,42 @@ function workCanvas(sc) {
   return c;
 }
 const fileStamp = () => { const d = new Date(), pad = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`; };
-async function openSave() {
-  if (!eng || brush) return;
-  showSheet('saveSheet');
-  const go = $('saveGo'), note = $('saveNote'), img = $('prevImg');
+/* save formats: full-colour PNG, 256-colour PNG (≈ a third of the size), WebP (smallest, where the
+   browser can write it) */
+const SAVE_FMTS = [['webp', 'WebP', 'image/webp', 'webp'], ['png8', 'PNG 256色', 'image/png', 'png'], ['png', 'PNG', 'image/png', 'png']]
+  .filter(([k]) => (k !== 'webp' || canWebP) && (k !== 'png8' || canPalettePNG));
+if (!SAVE_FMTS.some(f => f[0] === S.saveFmt)) S.saveFmt = SAVE_FMTS[0][0];
+let saveCanvas = null, saveTicket = 0;
+const saveFmtPaint = segment('saveFmt', SAVE_FMTS.map(f => [f[0], f[1]]), () => S.saveFmt, v => { S.saveFmt = v; save(); encodeForSave(); });
+async function encodeForSave() {
+  if (!saveCanvas) return;
+  const go = $('saveGo'), note = $('saveNote'), img = $('prevImg'), t = ++saveTicket;
   go.disabled = true; note.textContent = '画像をつくっています…';
   await new Promise(r => setTimeout(r, 30));
-  const sc = Math.min(coarse ? 1.5 : 2, 4096 / eng.H, 4096 / eng.W);
-  const c = workCanvas(sc), w = c.width, h = c.height;
-  blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const b = await encodeImage(saveCanvas, S.saveFmt);
+  if (t !== saveTicket) return;
+  blob = b;
   if (blobUrl) URL.revokeObjectURL(blobUrl);
   blobUrl = URL.createObjectURL(blob); img.src = blobUrl;
-  img.style.aspectRatio = `${w} / ${h}`;
+  const f = SAVE_FMTS.find(x => x[0] === S.saveFmt) || SAVE_FMTS[0];
+  const info = `${saveCanvas.width} × ${saveCanvas.height} px ・ ${f[1]} ・ ${fmtSize(blob.size)}`;
+  if (dl || OWN_SITE) { go.hidden = false; go.disabled = false; note.textContent = `${info}。お手本の透かしは写りません。`; }
+  else { go.hidden = true; note.textContent = `${info}。画像を長押し（パソコンでは右クリック）して保存できます。`; }
+}
+async function openSave() {
+  if (!eng || brush) return;
+  showSheet('saveSheet'); saveFmtPaint();
+  $('saveGo').disabled = true; $('saveNote').textContent = '画像をつくっています…';
+  await new Promise(r => setTimeout(r, 30));
+  const sc = Math.min(coarse ? 1.5 : 2, 4096 / eng.H, 4096 / eng.W);
+  saveCanvas = workCanvas(sc);
+  $('prevImg').style.aspectRatio = `${saveCanvas.width} / ${saveCanvas.height}`;
   needDraw = true; kick();
-  if (dl || OWN_SITE) { go.hidden = false; go.disabled = false; note.textContent = `${w} × ${h} px の PNG。お手本の透かしは写りません。`; }
-  else { go.hidden = true; note.textContent = '画像を長押し（パソコンでは右クリック）して保存できます。お手本の透かしは写りません。'; }
+  await encodeForSave();
 }
 $('saveGo').addEventListener('click', async () => {
   if (!blob) return;
-  const name = `web-shodo-${fileStamp()}.png`;
+  const name = `web-shodo-${fileStamp()}.${blob.type === 'image/webp' ? 'webp' : 'png'}`;
   if (!dl) { const a = document.createElement('a'); a.href = blobUrl; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('保存しました'); closeSheet(); return; }
   const go = $('saveGo'); go.disabled = true;
   try { const r = await dl.save({ filename: name, data: blob }); if (r && r.status === 'saved') toast('保存しました'); closeSheet(); }
@@ -798,12 +815,13 @@ async function openShare() {
   try {
     const work = workCanvas(Math.min(1, 2000 / eng.H, 2000 / eng.W) * Math.min(coarse ? 1.5 : 2, 4096 / eng.H, 4096 / eng.W));
     const og = ogCanvas(work);
-    const [ogB, imgB] = await Promise.all([toBlob(og, 'image/jpeg', 0.88), toBlob(work, 'image/jpeg', 0.9)]);
+    // OG card stays JPEG (every crawler reads it); the full image goes as WebP where the browser can write it
+    const [ogB, imgB] = await Promise.all([toBlob(og, 'image/jpeg', 0.82), canWebP ? toBlob(work, 'image/webp', 0.86) : toBlob(work, 'image/jpeg', 0.86)]);
     if (shareOgUrl) URL.revokeObjectURL(shareOgUrl);
     shareOgUrl = URL.createObjectURL(ogB); $('ogImg').src = shareOgUrl;
     needDraw = true; kick();
     note.textContent = 'リンクをつくっています…';
-    const fd = new FormData(); fd.append('og', ogB, 'og.jpg'); fd.append('img', imgB, 'img.jpg');
+    const fd = new FormData(); fd.append('og', ogB, 'og.jpg'); fd.append('img', imgB, imgB.type === 'image/webp' ? 'img.webp' : 'img.jpg');
     const res = await fetch('api/share', { method: 'POST', body: fd });
     const j = await res.json().catch(() => ({}));
     if (!res.ok || !j.url) throw new Error(j.error || 'upload');
