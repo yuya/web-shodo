@@ -65,6 +65,11 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .stage{position:relative;flex:1;min-height:0}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none}
 .pill{position:absolute;left:50%;top:10px;transform:translateX(-50%);border:0;border-radius:999px;min-height:36px;padding:0 16px;font:700 15px/1 var(--font);color:var(--label)}
+.mini{position:absolute;right:10px;top:10px;pointer-events:none;opacity:0;transition:opacity .25s;border-radius:4px;box-shadow:0 0 0 .5px rgba(0,0,0,.25),0 2px 8px rgba(0,0,0,.18);overflow:hidden;line-height:0}
+.mini.on{opacity:.62}
+.mini canvas{display:block;position:relative;inset:auto;touch-action:auto}
+.mini i{position:absolute;border:1.5px solid var(--accent);border-radius:2px;background:rgba(192,60,38,.08);box-sizing:border-box}
+@media (prefers-reduced-motion:reduce){.mini{transition:none}}
 .pill::before{content:"";position:absolute;inset:-4px}
 .toast{position:absolute;left:50%;bottom:12px;transform:translate(-50%,8px);margin:0;width:max-content;max-width:calc(100% - 32px);border-radius:16px;padding:10px 16px;font:400 15px/1.45 var(--font);text-align:center;opacity:0;pointer-events:none;transition:opacity .3s,transform .3s var(--ease)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
@@ -73,6 +78,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
   <main class="stage" id="stage">
     <canvas id="ink" tabindex="0" role="img" aria-label="半紙。指やペンで文字を書けます"></canvas>
     <button class="pill glass" id="fitBtn" hidden>全体を表示</button>
+    <div class="mini" id="mini" aria-hidden="true"><canvas id="miniC"></canvas><i id="miniV"></i></div>
     <p class="toast glass" id="toast" role="status" aria-live="polite"></p>
   </main>
 

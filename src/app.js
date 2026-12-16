@@ -165,6 +165,36 @@ function placePaper() {
   view.rect = { x: view.sw / 2 + view.px - w / 2, y: view.sh / 2 + view.py - h / 2, w, h, s, fit };
   $('fitBtn').hidden = view.z <= 1.01;
   needDraw = true; kick();
+  miniBox();
+}
+
+/* 縮尺図: while zoomed in, a small faint map of the whole sheet in the corner with the visible part
+   outlined. Never takes touches; the thumbnail refreshes at most twice a second, only while ink moves. */
+var MINI_MAX_H = 96, MINI_MAX_W = 72, miniT = 0, miniStale = true, miniRetry = 0; // var: placePaper may run first
+function miniBox() {
+  const el = $('mini'), on = !!(eng && eng.kind) && view.z > 1.05;
+  el.classList.toggle('on', on);
+  if (!on) return;
+  const k = eng.kind, sc = Math.min(MINI_MAX_H / k.h, MINI_MAX_W / k.w), w = Math.round(k.w * sc), h = Math.round(k.h * sc);
+  const c = $('miniC');
+  if (c.style.width !== w + 'px') { c.style.width = w + 'px'; c.style.height = h + 'px'; miniStale = true; }
+  // the part of the sheet that is on screen, as fractions of the sheet
+  const r = view.rect, fx0 = clamp(-r.x / r.w, 0, 1), fy0 = clamp(-r.y / r.h, 0, 1);
+  const fx1 = clamp((view.sw - r.x) / r.w, 0, 1), fy1 = clamp((view.sh - r.y) / r.h, 0, 1);
+  const v = $('miniV').style;
+  v.left = (fx0 * w) + 'px'; v.top = (fy0 * h) + 'px'; v.width = Math.max(4, (fx1 - fx0) * w) + 'px'; v.height = Math.max(4, (fy1 - fy0) * h) + 'px';
+  if (miniStale) miniThumb();
+}
+function miniThumb() {
+  if (!eng || !eng.kind || view.z <= 1.05) return;
+  const now = performance.now();
+  if (now - miniT < 500) { miniStale = true; clearTimeout(miniRetry); miniRetry = setTimeout(miniThumb, 520 - (now - miniT)); return; }
+  miniT = now; miniStale = false;
+  const c = $('miniC'), d = Math.min(2, view.dpr || 1), k = eng.kind;
+  const sc = Math.min(MINI_MAX_H / k.h, MINI_MAX_W / k.w), W = Math.round(k.w * sc * d), H = Math.round(k.h * sc * d);
+  const { w, h, data } = eng.exportPixels(Math.min(W / eng.W, H / eng.H));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  c.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0);
 }
 function readBg() {
   let c = (getComputedStyle(document.documentElement).getPropertyValue('--desk').trim() || '#f2f2f7').toLowerCase();
@@ -359,6 +389,7 @@ function frame() {
   while (acc >= STEP && n < 3) { eng.step(rand, scratch); acc -= STEP; n++; }
   if (n === 3) acc = Math.min(acc, STEP);
   if (eng.dirty || needDraw) { eng.render(viewUniforms(), 0); needDraw = false; }
+  if (view.z > 1.05 && (brush || eng.isBusy() || miniStale)) miniThumb();
   if (brush || eng.isBusy()) {
     kick();
     // ink still running (drips, wet pools): keep a recent copy too, so a reload doesn't lose the stroke
@@ -427,7 +458,7 @@ function endStroke(t) {
   if (!brush) return;
   if (stab) { t = stabFinish(t); stab = null; }
   if (S.feel.hud) { clearTimeout(endStroke.hudT); endStroke.hudT = setTimeout(() => { if (!brush) $('hud').hidden = true; }, 1500); }
-  brush.end(t); brush = null; strokeId = null; sheetChanged = true;
+  brush.end(t); brush = null; strokeId = null; sheetChanged = true; miniStale = true;
   updateUndo(); kick();
 }
 function cancelStroke() {
@@ -520,8 +551,8 @@ function updateUndo() {
   $('undoBtn').disabled = !eng || !eng.canUndo();
   $('redoBtn').disabled = !eng || !eng.canRedo();
 }
-function doUndo() { if (brush) return; if (eng.undo()) { sheetChanged = true; updateUndo(); kick(); } }
-function doRedo() { if (brush) return; if (eng.redo()) { sheetChanged = true; updateUndo(); kick(); } }
+function doUndo() { if (brush) return; if (eng.undo()) { sheetChanged = true; miniStale = true; updateUndo(); kick(); } }
+function doRedo() { if (brush) return; if (eng.redo()) { sheetChanged = true; miniStale = true; updateUndo(); kick(); } }
 $('undoBtn').addEventListener('click', doUndo);
 $('redoBtn').addEventListener('click', doRedo);
 document.addEventListener('keydown', (e) => {
