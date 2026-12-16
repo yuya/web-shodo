@@ -786,7 +786,7 @@ const saveFmtPaint = segment('saveFmt', SAVE_FMTS.map(f => [f[0], f[1]]), () => 
 async function encodeForSave() {
   if (!saveCanvas) return;
   const go = $('saveGo'), note = $('saveNote'), img = $('prevImg'), t = ++saveTicket;
-  go.disabled = true; note.textContent = '画像をつくっています…';
+  go.disabled = true; $('savePhotos').disabled = true; note.textContent = '画像をつくっています…';
   await new Promise(r => setTimeout(r, 30));
   const fmt = S.saveFmt, anim = fmt === 'gif' || fmt === 'mp4', vid = $('prevVid');
   if (anim && !tlHasStrokes() && !tl.base) { note.textContent = '書き順の記録がありません。この機能を入れてから書いた分が動画になります。'; go.hidden = true; $('savePhotos').hidden = true; return; }
@@ -810,10 +810,11 @@ async function encodeForSave() {
   const what = anim ? `書き順の${f[1]}（6秒以内）` : `${saveCanvas.width} × ${saveCanvas.height} px の${f[1]}`;
   const info = `${what} ・ ${fmtSize(blob.size)}`;
   // phones: the share sheet's 「画像を保存」 puts it straight into Photos; the plain download stays as a second button
+  // where the share sheet can take the file (phones), 「写真に保存」 is the only button
   const ph = $('savePhotos'), file = shareFile();
   ph.hidden = !file; ph.disabled = false;
-  go.textContent = file ? 'ファイルとして保存' : '保存'; go.classList.toggle('sec', !!file); go.classList.toggle('pri', !file);
-  if (dl || OWN_SITE) { go.hidden = false; go.disabled = false; note.textContent = `${info}。お手本の透かしは写りません。`; }
+  if (file) { go.hidden = true; note.textContent = `${info}。お手本の透かしは写りません。`; }
+  else if (dl || OWN_SITE) { go.hidden = false; go.disabled = false; note.textContent = `${info}。お手本の透かしは写りません。`; }
   else { go.hidden = true; note.textContent = `${info}。画像を長押し（パソコンでは右クリック）して保存できます。`; }
 }
 async function openSave() {
