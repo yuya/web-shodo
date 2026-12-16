@@ -6,11 +6,13 @@ import * as share from '../functions/api/share.js';
 import * as glyphs from '../functions/api/glyphs.js';
 import * as sharePage from '../functions/s/[id].js';
 import * as image from '../functions/i/[id]/[file].js';
+import * as adminFont from '../functions/api/admin/font.js';
 
 const ROUTES = [
   [/^\/api\/health$/, health],
   [/^\/api\/share$/, share],
   [/^\/api\/glyphs$/, glyphs],
+  [/^\/api\/admin\/font$/, adminFont],
   [/^\/s\/(?<id>[^/]+)$/, sharePage],
   [/^\/i\/(?<id>[^/]+)\/(?<file>[^/]+)$/, image],
 ];

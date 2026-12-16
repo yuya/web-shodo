@@ -15,6 +15,7 @@ export const SERVER_FONTS = {
 
 const parsed = new Map(); // isolate-level cache: id -> Promise<Font|null>
 export const lastError = {}; // id -> why the font couldn't be read (shown by /api/glyphs)
+export function forget(id) { parsed.delete(id); delete lastError[id]; } // after a new upload
 
 export function loadFont(env, id) {
   const meta = SERVER_FONTS[id];
@@ -36,11 +37,11 @@ export function loadFont(env, id) {
 
 const EXTS = ['.ttf', '.otf'];
 async function getEither(env, keys) {
-  for (const k of keys) for (const e of EXTS) { const o = await env.SHODO.get(k + e); if (o) return o; }
+  for (const k of keys) for (const e of EXTS) { const o = await env.SHODO.get(k + e); if (o && o.size > 0) return o; }
   return null;
 }
 async function headEither(env, keys) {
-  for (const k of keys) for (const e of EXTS) { if (await env.SHODO.head(k + e)) return true; }
+  for (const k of keys) for (const e of EXTS) { const h = await env.SHODO.head(k + e); if (h && h.size > 0) return true; }
   return false;
 }
 

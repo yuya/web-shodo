@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>フォントのアップロード - Web書道</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@5.3.3/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@5.3.3/700.css">
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--label:#000;--label-2:rgba(60,60,67,.73);--sep:rgba(60,60,67,.29);--accent:#c03c26;font-family:"LINE Seed JP",-apple-system,"Hiragino Sans",sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--label:#fff;--label-2:rgba(235,235,245,.6);--sep:rgba(84,84,88,.65);--accent:#c8422c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--label);padding:max(20px,env(safe-area-inset-top)) 16px 32px}
+main{max-width:520px;margin:0 auto}
+h1{font-weight:700;font-size:28px;margin:8px 4px 20px}
+.card{background:var(--card);border-radius:12px;overflow:hidden}
+.row{display:flex;flex-direction:column;gap:8px;padding:12px 16px}
+.row+.row{border-top:.5px solid var(--sep)}
+label{font-size:15px;color:var(--label-2)}
+input,select{font:400 17px/1.3 inherit;color:var(--label);background:none;border:0;padding:4px 0;min-height:32px;width:100%}
+input[type=file]{font-size:15px}
+button{display:block;width:100%;min-height:50px;margin-top:20px;border:0;border-radius:14px;background:var(--accent);color:#fff;font:700 17px/1 inherit}
+button:disabled{opacity:.45}
+#out{margin:14px 4px;font-size:15px;line-height:1.5;color:var(--label-2);white-space:pre-wrap;word-break:break-all}
+p.note{font-size:13px;color:var(--label-2);margin:10px 4px;line-height:1.5}
+</style>
+</head>
+<body>
+<main>
+<h1>フォントのアップロード</h1>
+<div class="card">
+  <div class="row"><label for="tok">管理用トークン</label><input id="tok" type="password" autocomplete="current-password" placeholder="ADMIN_TOKEN"></div>
+  <div class="row"><label for="fid">書体</label><select id="fid"><option value="tamanegi-geki">玉ねぎ激</option><option value="ounen">桜鯰</option></select></div>
+  <div class="row"><label for="file">フォントファイル（.ttf / .otf）</label><input id="file" type="file" accept=".ttf,.otf,font/ttf,font/otf"></div>
+</div>
+<button id="go" disabled>アップロード</button>
+<p id="out"></p>
+<p class="note">トークンはこの端末にだけ保存されます。ファイルは R2 に置かれ、ブラウザには配信されません（書く文字の形だけを返します）。</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+try { $('tok').value = localStorage.getItem('shodo.admin') || ''; } catch (e) {}
+const ready = () => { $('go').disabled = !($('tok').value && $('file').files.length); };
+['tok', 'file'].forEach(id => $(id).addEventListener('input', ready)); $('file').addEventListener('change', ready); ready();
+$('go').addEventListener('click', async () => {
+  const f = $('file').files[0]; if (!f) return;
+  const out = $('out'); $('go').disabled = true;
+  out.textContent = `読み込み中… ${(f.size / 1048576).toFixed(1)} MB`;
+  try {
+    const buf = await f.arrayBuffer(); // read it here first: a file that is only in iCloud shows up as 0 bytes
+    if (!buf.byteLength) { out.textContent = 'ファイルが空です。「ファイル」アプリで一度ダウンロードしてから選び直してください。'; return; }
+    out.textContent = `送信中… ${(buf.byteLength / 1048576).toFixed(1)} MB`;
+    const tok = $('tok').value.trim(); try { localStorage.setItem('shodo.admin', tok); } catch (e) {}
+    const r = await fetch('api/admin/font?id=' + encodeURIComponent($('fid').value), { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/octet-stream' }, body: buf });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) {
+      const g = await fetch('api/glyphs?f=' + encodeURIComponent(j.id) + '&t=' + encodeURIComponent('永' + Date.now().toString().slice(-1))).then(x => x.json()).catch(() => ({}));
+      out.textContent = `アップロードしました：${j.key}（${(j.bytes / 1048576).toFixed(1)} MB）\n` + (g.glyphs ? '文字の形も取り出せました。お手本の書体に出ます。' : `ただし文字の形を取り出せませんでした：${g.reason || g.error || '不明'}`);
+    } else out.textContent = { unauthorized: 'トークンが違います。', admin_disabled: 'アップロードは無効です（ADMIN_TOKEN が未設定）。', not_a_font: 'フォントファイルではないようです。', empty_file: 'ファイルが空でした。', too_large: '大きすぎます（40MBまで）。' }[j.error] || `失敗しました：${j.error || r.status}`;
+  } catch (e) { out.textContent = '通信に失敗しました。'; }
+  finally { ready(); }
+});
+</script>
+</body>
+</html>
