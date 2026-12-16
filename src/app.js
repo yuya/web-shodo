@@ -840,8 +840,12 @@ $('shareGo').addEventListener('click', async () => {
 });
 $('shareCopy').addEventListener('click', async () => {
   if (!shareUrl) return;
-  try { await navigator.clipboard.writeText(shareUrl); toast('リンクをコピーしました'); }
-  catch (e) { $('shareNote').textContent = shareUrl; }
+  // feedback on the button itself: the toast sits under the open sheet
+  const btn = $('shareCopy');
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    btn.textContent = 'コピーしました'; clearTimeout(btn._t); btn._t = setTimeout(() => { btn.textContent = 'リンクをコピー'; }, 1800);
+  } catch (e) { $('shareNote').textContent = shareUrl; } // couldn't copy: show the link so it can be selected
 });
 $('shareBtn').addEventListener('click', openShare);
 if (OWN_SITE && location.protocol !== 'file:') {
