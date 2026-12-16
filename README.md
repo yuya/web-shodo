@@ -15,13 +15,14 @@
 src/            ページのソース（index.html と engine.js / brush.js / app.js）
 build.py        src/ を 1 枚の public/index.html にまとめる
 functions/      Cloudflare Pages Functions
-  api/health.js   共有ボタンを出すかどうかの確認
+  api/health.js   共有ボタンを出すかどうかの確認（worker/index.js から呼ばれる）
   api/share.js    POST: OG 画像と作品画像を R2 に保存してリンクを返す
   api/glyphs.js   R2 に置いた筆文字フォントから、必要な文字の輪郭だけを返す
   _fonts.js       サーバー側フォントの一覧
   s/[id].js       共有ページ（og:image 入り）
   i/[id]/[file].js  R2 から画像を返す
-wrangler.toml   R2 バケット（binding: SHODO）
+worker/index.js Cloudflare Worker の入口（上の各処理へ振り分け、それ以外は静的ファイル）
+wrangler.toml   Worker・静的ファイル・R2 バケット（binding: SHODO）の設定
 ```
 
 ## GitHub Pages で公開する
@@ -36,23 +37,24 @@ GitHub Pages には `/api` がないので、共有ボタンと 玉ねぎ激・�
 ```sh
 python3 build.py
 npm install
-npm run dev      # http://localhost:8788 （R2 はローカルで模擬されます）
+npm run dev      # http://localhost:8787 （R2 はローカルで模擬されます）
 ```
 
-## Cloudflare Pages に載せる
+## Cloudflare（Workers）に載せる
 
-1. R2 バケットを作る：`npx wrangler r2 bucket create web-shodo`
-2. Cloudflare ダッシュボード → Workers & Pages → Pages → このリポジトリを接続
-   - ビルドコマンド：`npm install && python3 build.py`
-   - 出力ディレクトリ：`public`
-3. プロジェクトの Settings → Bindings で R2 バケット `web-shodo` を変数名 `SHODO` で追加（`wrangler.toml` があればそのまま使われます）
-4. お手本用の筆文字フォントを R2 に置く（フォントファイルはリポジトリに入れないこと）
+ページは静的ファイル（`public/`）として配信し、`/api`・`/s`・`/i` だけを小さな Worker（`worker/index.js`）が処理します。
+
+1. R2 バケットを先に作る：ダッシュボードの R2 → Create bucket → 名前 `web-shodo`（または `npx wrangler r2 bucket create web-shodo`）
+2. Workers & Pages → Create → このリポジトリを選び、
+   - Build command：`npm run build`
+   - Deploy command：`npx wrangler deploy`
+3. お手本用の筆文字フォントを R2 に置く（フォントファイルはリポジトリに入れないこと）
    ```sh
    npx wrangler r2 object put web-shodo/fonts/tamanegi-geki.ttf --file 玉ねぎ楷書激.ttf --remote
    npx wrangler r2 object put web-shodo/fonts/ounen.ttf --file 桜鯰フォント.ttf --remote
    ```
    ブラウザにはフォントファイルを送らず、書く文字の輪郭だけを返します。置いたフォントだけが書体の一覧に出ます。
-5. 独自ドメインを使うなら、環境変数 `PUBLIC_ORIGIN`（例 `https://shodo.example.com`）を設定
+4. 独自ドメインを使うなら、`wrangler.toml` の `PUBLIC_ORIGIN`（例 `https://shodo.example.com`）を設定
 
 `/api/health` が `{"ok":true}` を返すと、ページ右上に共有ボタンが出ます。
 

@@ -1,9 +1,17 @@
+# Cloudflare Workers (static assets + a small Worker for /api, /s, /i).
+#   Build command:  npm run build      (python3 build.py → public/index.html)
+#   Deploy command: npx wrangler deploy
 name = "web-shodo"
+main = "worker/index.js"
 compatibility_date = "2026-12-01"
-pages_build_output_dir = "public"
 
-# Shared works (OG card + full image). Create the bucket once:
-#   npx wrangler r2 bucket create web-shodo
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# Shared works (OG card + full image) and the server-side brush fonts.
+# Create the bucket once before the first deploy (dashboard: R2 → Create bucket → "web-shodo"),
+# or: npx wrangler r2 bucket create web-shodo
 [[r2_buckets]]
 binding = "SHODO"
 bucket_name = "web-shodo"
