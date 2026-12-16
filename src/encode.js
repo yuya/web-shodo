@@ -57,7 +57,7 @@ function buildPalette(data, n) {
 
 /* map to the palette with light Floyd–Steinberg dithering (keeps bleeds from banding without
    turning the paper into noise that would compress badly) */
-function quantize(img, pal) {
+function quantize(img, pal, S = 0.35) {
   const { width: w, height: h, data } = img, idx = new Uint8Array(w * h);
   const cache = new Int16Array(262144).fill(-1);
   const nearest = (r, g, b) => {
@@ -67,7 +67,7 @@ function quantize(img, pal) {
     for (let i = 0; i < pal.length; i++) { const p = pal[i], dr = p[0] - r, dg = p[1] - g, db = p[2] - b, d = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (d < bd) { bd = d; bi = i; } }
     return (cache[k] = bi);
   };
-  const S = 0.35; // dither strength: keeps bleeds from banding, low enough that the paper stays clean
+  // S: dither strength — 0.35 keeps bleeds from banding while the paper stays clean; 0 for animation frames
   let er = new Float32Array((w + 2) * 3), nr = new Float32Array((w + 2) * 3);
   for (let y = 0; y < h; y++) {
     nr.fill(0);

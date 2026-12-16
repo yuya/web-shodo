@@ -94,39 +94,40 @@ catch (err) {
 
 /* ---------- inks ---------- */
 const hexToLin = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255].map(srgbToLin); };
-function inkA() {
-  if (S.ink === 'custom') {
-    const p = PAPERS[S.paper].paperLin, c = hexToLin(S.custom);
+function inkA(St = S) {
+  if (St.ink === 'custom') {
+    const p = PAPERS[St.paper].paperLin, c = hexToLin(St.custom);
     return c.map((v, i) => clamp(-Math.log(Math.max(v, 0.0035) / p[i]), 0.02, 6));
   }
-  return (INKS.find(i => i.id === S.ink) || INKS[0]).A;
+  return (INKS.find(i => i.id === St.ink) || INKS[0]).A;
 }
 function swatchColor(A) { const p = PAPERS.hanshi.paperLin; return `rgb(${A.map((a, i) => linToSrgb(p[i] * Math.exp(-a * 0.82))).join(',')})`; }
 
 /* ---------- engine parameters ---------- */
-function simParams() {
-  const k = PAPERS[S.paper], b = S.bleed;
+// St/E: settings and engine (the time-lapse replays with a stroke's own settings on its own small engine)
+function simParams(St = S, E = eng) {
+  const k = PAPERS[St.paper], b = St.bleed;
   return {
-    sub: clamp(Math.round(3 * Math.pow(eng.ppm / 2.8, 2)), 2, 6), flow: 0.11, theta: 0.2 * (1.55 - 1.1 * b) * k.theta, phi: 0.85, phiF: 0.38,
+    sub: clamp(Math.round(3 * Math.pow(E.ppm / 2.8, 2)), 2, 6), flow: 0.11, theta: 0.2 * (1.55 - 1.1 * b) * k.theta, phi: 0.85, phiF: 0.38,
     abs: 1.1 * k.absorb * (1.25 - 0.5 * b), absMin: 0.12, dep: 0.55, depAbs: 0.25, edge: 6.0,
     dampGain: 1.6, dampDecay: 0.16, glue: 0.0015, glueTint: [0.22, 0.3, 0.55], grav: 0.012,
-    settle: 3.8, margin: Math.ceil((2 + 10 * b) * eng.ppm / TS), spreadRate: (2 + 4 * b) * eng.ppm, wmax: 2.3,
+    settle: 3.8, margin: Math.ceil((2 + 10 * b) * E.ppm / TS), spreadRate: (2 + 4 * b) * E.ppm, wmax: 2.3,
     dripThr: 1.75, gridAbs: 0.009, dripVol: 1.0, dripSpeed: 24, dripLoss: 0.5, wetK: 0.6,
   };
 }
 /* the footprint is round (aniso 1): the width doesn't depend on which way the stroke goes */
-function strokeCfg(pen) {
-  const B = brushAt(S.bstep), Rmm = B.R;
-  const A = inkA(), dens = 0.1 + 0.9 * Math.pow(S.density, 1.35), dilute = 1 + 0.9 * (1 - S.density);
+function strokeCfg(pen, St = S, E = eng, simPerCss = E.W / view.rect.w) {
+  const B = brushAt(St.bstep), Rmm = B.R;
+  const A = inkA(St), dens = 0.1 + 0.9 * Math.pow(St.density, 1.35), dilute = 1 + 0.9 * (1 - St.density);
   return {
-    R: Rmm * eng.ppm, tip: B.tip, aniso: 1, angle: 0.6, cap: B.cap * Rmm * Rmm * (0.7 + 2.3 * S.amount), // 多め ≈ a whole long stroke of 太筆 across the 半紙
-    lanes: clamp(2 * Rmm * B.lanes, 6, 90), rough: (0.25 + 0.016 * Rmm) * eng.ppm,
-    flow: (0.7 + 0.6 * S.amount) * dilute, kas: 0.3 + 1.4 * S.kasure,
-    splat: S.splatter ? B.splat * (0.3 + 1.4 * S.amount) : 0,
-    dropChance: S.drops ? B.drop * (0.03 + 0.07 * S.amount) : 0,
+    R: Rmm * E.ppm, tip: B.tip, aniso: 1, angle: 0.6, cap: B.cap * Rmm * Rmm * (0.7 + 2.3 * St.amount), // 多め ≈ a whole long stroke of 太筆 across the 半紙
+    lanes: clamp(2 * Rmm * B.lanes, 6, 90), rough: (0.25 + 0.016 * Rmm) * E.ppm,
+    flow: (0.7 + 0.6 * St.amount) * dilute, kas: 0.3 + 1.4 * St.kasure,
+    splat: St.splatter ? B.splat * (0.3 + 1.4 * St.amount) : 0,
+    dropChance: St.drops ? B.drop * (0.03 + 0.07 * St.amount) : 0,
     A, dens, wet: A.map(v => v * dens * 0.6), wetK: 0.6, wk: 4.2, tau: 0.0018,
-    load0: clamp(0.42 + 0.95 * S.amount, 0.42, 1), harai: !!S.harai, feel: S.feel,
-    ppm: eng.ppm, simPerCss: eng.W / view.rect.w, pen, rand, seed: rand() * 100,
+    load0: clamp(0.42 + 0.95 * St.amount, 0.42, 1), harai: !!St.harai, feel: St.feel,
+    ppm: E.ppm, simPerCss, pen, rand, seed: rand() * 100,
   };
 }
 
@@ -447,7 +448,9 @@ function stabFinish(t) {
 function beginStroke(e) {
   const [cx, cy] = local(e), [sx, sy] = toSim(cx, cy);
   const pen = e.pointerType === 'pen', t0 = e.timeStamp || performance.now();
-  brush = new Brush(eng, strokeCfg(pen), sx, sy, t0, pen ? e.pressure : -1, e.pointerType === 'touch' ? contact(e) : 0);
+  const area0 = e.pointerType === 'touch' ? contact(e) : 0;
+  brush = new Brush(eng, strokeCfg(pen), sx, sy, t0, pen ? e.pressure : -1, area0);
+  tlBegin(brush, pen, sx, sy, t0, pen ? e.pressure : -1, area0);
   const tau = STAB_TAU[S.stab] || 0;
   stab = tau ? { x: sx, y: sy, tx: sx, ty: sy, t: t0, tau, pr: pen ? e.pressure : -1, raw: [[sx, sy, t0]] } : null;
   strokeId = e.pointerId; strokeInfo = { t: performance.now(), x: cx, y: cy, moved: 0 };
@@ -457,13 +460,14 @@ function beginStroke(e) {
 function endStroke(t) {
   if (!brush) return;
   if (stab) { t = stabFinish(t); stab = null; }
+  tlEnd(t);
   if (S.feel.hud) { clearTimeout(endStroke.hudT); endStroke.hudT = setTimeout(() => { if (!brush) $('hud').hidden = true; }, 1500); }
   brush.end(t); brush = null; strokeId = null; sheetChanged = true; miniStale = true;
   updateUndo(); kick();
 }
 function cancelStroke() {
   if (!brush) return;
-  brush = null; stab = null; strokeId = null; eng.cancelRecord(); updateUndo(); kick();
+  brush = null; stab = null; strokeId = null; tlCancel(); eng.cancelRecord(); updateUndo(); kick();
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (!eng || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -551,8 +555,8 @@ function updateUndo() {
   $('undoBtn').disabled = !eng || !eng.canUndo();
   $('redoBtn').disabled = !eng || !eng.canRedo();
 }
-function doUndo() { if (brush) return; if (eng.undo()) { sheetChanged = true; miniStale = true; updateUndo(); kick(); } }
-function doRedo() { if (brush) return; if (eng.redo()) { sheetChanged = true; miniStale = true; updateUndo(); kick(); } }
+function doUndo() { if (brush) return; if (eng.undo()) { tlUndo(); sheetChanged = true; miniStale = true; updateUndo(); kick(); } }
+function doRedo() { if (brush) return; if (eng.redo()) { tlRedo(); sheetChanged = true; miniStale = true; updateUndo(); kick(); } }
 $('undoBtn').addEventListener('click', doUndo);
 $('redoBtn').addEventListener('click', doRedo);
 document.addEventListener('keydown', (e) => {
@@ -618,7 +622,7 @@ $('moreBtn').addEventListener('click', (e) => { e.stopPropagation(); menuOpen ? 
 document.addEventListener('pointerdown', (e) => { if (menuOpen && !e.target.closest('#menu') && !e.target.closest('#moreBtn')) closeMenu(); }, true);
 $('miSave').addEventListener('click', () => { closeMenu(); openSave(); });
 $('miHelp').addEventListener('click', () => { closeMenu(); showSheet('helpSheet'); });
-$('miNew').addEventListener('click', () => { closeMenu(); if (!brush) { eng.clearSheet(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); } });
+$('miNew').addEventListener('click', () => { closeMenu(); if (!brush) { eng.clearSheet(); tlClear(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); } });
 
 /* ---------- sheets ---------- */
 let openSheet = null, lastFocus = null;
@@ -723,7 +727,7 @@ toggle('sVertical', () => S.vertical, v => { S.vertical = v; save(); if (eng) en
 const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + ' 紙を変えると、いま書いている作品は消えます。'; };
 const paintPaper = segment('sPaper', Object.values(PAPERS).map(p => [p.id, p.name]), () => S.paper, v => {
   if (v === S.paper) return;
-  const go = () => { S.paper = v; save(); setupPaper(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); };
+  const go = () => { S.paper = v; save(); setupPaper(); tlReset(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); };
   if (eng && eng.canUndo()) confirmBox(`${PAPERS[v].name}に変えますか？`, 'いまの作品は消えて、取り消しでも戻せません。', '紙を変える').then(ok => { if (ok) go(); else paintPaper(); });
   else go();
 });
@@ -773,23 +777,38 @@ function workCanvas(sc) {
 const fileStamp = () => { const d = new Date(), pad = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`; };
 /* save formats: full-colour PNG, 256-colour PNG (≈ a third of the size), WebP (smallest, where the
    browser can write it) */
-const SAVE_FMTS = [['webp', 'WebP', 'image/webp', 'webp'], ['png8', 'PNG 256色', 'image/png', 'png'], ['png', 'PNG', 'image/png', 'png']]
-  .filter(([k]) => (k !== 'webp' || canWebP) && (k !== 'png8' || canPalettePNG));
+// still image (256-colour PNG) or the 書き順 as a ≤ 6 s time-lapse (GIF / MP4)
+const SAVE_FMTS = [['png8', 'PNG', 'image/png', 'png'], ['gif', 'GIF', 'image/gif', 'gif'], ['mp4', 'MP4', 'video/mp4', 'mp4']]
+  .filter(([k]) => (k !== 'png8' || canPalettePNG) && (k !== 'mp4' || canMP4));
 if (!SAVE_FMTS.some(f => f[0] === S.saveFmt)) S.saveFmt = SAVE_FMTS[0][0];
-let saveCanvas = null, saveTicket = 0;
+let saveCanvas = null, saveTicket = 0, saveCache = {};
 const saveFmtPaint = segment('saveFmt', SAVE_FMTS.map(f => [f[0], f[1]]), () => S.saveFmt, v => { S.saveFmt = v; save(); encodeForSave(); });
 async function encodeForSave() {
   if (!saveCanvas) return;
   const go = $('saveGo'), note = $('saveNote'), img = $('prevImg'), t = ++saveTicket;
   go.disabled = true; note.textContent = '画像をつくっています…';
   await new Promise(r => setTimeout(r, 30));
-  const b = await encodeImage(saveCanvas, S.saveFmt);
-  if (t !== saveTicket) return;
+  const fmt = S.saveFmt, anim = fmt === 'gif' || fmt === 'mp4', vid = $('prevVid');
+  if (anim && !tlHasStrokes() && !tl.base) { note.textContent = '書き順の記録がありません。この機能を入れてから書いた分が動画になります。'; go.hidden = true; $('savePhotos').hidden = true; return; }
+  let b = saveCache[fmt];
+  if (!b) {
+    try {
+      b = anim ? await makeTimelapse(fmt, (p) => { if (t === saveTicket) note.textContent = `書き順を再生しています… ${Math.round(p * 100)}%`; })
+        : await encodeImage(saveCanvas, fmt);
+    } catch (e) { b = null; }
+    if (t !== saveTicket) return;
+    if (!b) { note.textContent = 'この端末では作れませんでした。'; go.hidden = true; $('savePhotos').hidden = true; return; }
+    saveCache[fmt] = b;
+  }
   blob = b;
   if (blobUrl) URL.revokeObjectURL(blobUrl);
-  blobUrl = URL.createObjectURL(blob); img.src = blobUrl;
-  const f = SAVE_FMTS.find(x => x[0] === S.saveFmt) || SAVE_FMTS[0];
-  const info = `${saveCanvas.width} × ${saveCanvas.height} px ・ ${f[1]} ・ ${fmtSize(blob.size)}`;
+  blobUrl = URL.createObjectURL(blob);
+  const isVid = blob.type.startsWith('video/');
+  img.hidden = isVid; vid.hidden = !isVid;
+  if (isVid) { vid.src = blobUrl; vid.play().catch(() => {}); } else { vid.removeAttribute('src'); img.src = blobUrl; }
+  const f = SAVE_FMTS.find(x => x[0] === fmt) || SAVE_FMTS[0];
+  const what = anim ? `書き順の${f[1]}（6秒以内）` : `${saveCanvas.width} × ${saveCanvas.height} px の${f[1]}`;
+  const info = `${what} ・ ${fmtSize(blob.size)}`;
   // phones: the share sheet's 「画像を保存」 puts it straight into Photos; the plain download stays as a second button
   const ph = $('savePhotos'), file = shareFile();
   ph.hidden = !file; ph.disabled = false;
@@ -803,16 +822,17 @@ async function openSave() {
   $('saveGo').disabled = true; $('saveNote').textContent = '画像をつくっています…';
   await new Promise(r => setTimeout(r, 30));
   const sc = Math.min(coarse ? 1.5 : 2, 4096 / eng.H, 4096 / eng.W);
-  saveCanvas = workCanvas(sc);
-  $('prevImg').style.aspectRatio = `${saveCanvas.width} / ${saveCanvas.height}`;
+  saveCanvas = workCanvas(sc); saveCache = {};
+  $('prevImg').style.aspectRatio = $('prevVid').style.aspectRatio = `${saveCanvas.width} / ${saveCanvas.height}`;
   needDraw = true; kick();
   await encodeForSave();
 }
+const extOf = (b) => ({ 'image/png': 'png', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/webm': 'webm', 'image/webp': 'webp' })[b.type] || 'png';
 function shareFile() {
   if (!blob || !OWN_SITE || !navigator.canShare) return null;
-  // Photos takes PNG and JPEG everywhere; WebP only on newer systems, so offer Photos only for PNG
-  if (blob.type !== 'image/png') return null;
-  const f = new File([blob], `web-shodo-${fileStamp()}.png`, { type: 'image/png' });
+  // the Photos app takes PNG, GIF and MP4 (not WebM / WebP everywhere)
+  if (!['image/png', 'image/gif', 'video/mp4'].includes(blob.type)) return null;
+  const f = new File([blob], `web-shodo-${fileStamp()}.${extOf(blob)}`, { type: blob.type });
   try { return navigator.canShare({ files: [f] }) ? f : null; } catch (e) { return null; }
 }
 $('savePhotos').addEventListener('click', async () => {
@@ -822,7 +842,7 @@ $('savePhotos').addEventListener('click', async () => {
 });
 $('saveGo').addEventListener('click', async () => {
   if (!blob) return;
-  const name = `web-shodo-${fileStamp()}.${blob.type === 'image/webp' ? 'webp' : 'png'}`;
+  const name = `web-shodo-${fileStamp()}.${extOf(blob)}`;
   if (!dl) { const a = document.createElement('a'); a.href = blobUrl; a.download = name; document.body.appendChild(a); a.click(); a.remove(); closeSheet(); return; }
   const go = $('saveGo'); go.disabled = true;
   try { const r = await dl.save({ filename: name, data: blob }); if (r && r.status === 'saved') toast('保存しました'); closeSheet(); }
@@ -925,7 +945,7 @@ async function saveSheet(keepFlag) {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     c.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0);
     const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-    if (blob) await idbDo('readwrite', st => st.put({ paper: S.paper, blob, t: Date.now() }, 'sheet'));
+    if (blob) await idbDo('readwrite', st => st.put({ paper: S.paper, blob, t: Date.now(), tl: { recs: tlLive(), base: tl.base } }, 'sheet'));
   } catch (e) { console.warn('save failed', e); }
 }
 async function restoreSheet() {
@@ -936,6 +956,9 @@ async function restoreSheet() {
     const bmp = await createImageBitmap(v.blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     if (eng.canUndo() || brush) return; // already writing: don't paint over it
     eng.restore(bmp); if (bmp.close) bmp.close();
+    // 書き順: carry on the saved record; without one, the restored sheet is where the time-lapse starts
+    if (v.tl && Array.isArray(v.tl.recs)) { tl.recs = v.tl.recs; tl.pos = v.tl.recs.length; tl.base = v.tl.base || null; }
+    else { tlReset(); tl.base = v.blob; }
     needDraw = true; kick();
   } catch (e) { /* nothing saved, or unreadable */ }
 }
