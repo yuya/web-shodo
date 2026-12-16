@@ -635,6 +635,7 @@ $('moreBtn').addEventListener('click', (e) => { e.stopPropagation(); menuOpen ? 
 document.addEventListener('pointerdown', (e) => { if (menuOpen && !e.target.closest('#menu') && !e.target.closest('#moreBtn')) closeMenu(); }, true);
 $('miSave').addEventListener('click', () => { closeMenu(); openSave(); });
 $('miHelp').addEventListener('click', () => { closeMenu(); showSheet('helpSheet'); });
+$('miAbout').addEventListener('click', () => { closeMenu(); showSheet('aboutSheet'); });
 $('miNew').addEventListener('click', () => { closeMenu(); if (!brush) { eng.clearSheet(); tlClear(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); } });
 
 /* ---------- sheets ---------- */
@@ -870,7 +871,9 @@ $('saveGo').addEventListener('click', async () => {
 });
 
 /* ---------- share (own site only: needs the /api endpoints on Cloudflare) ---------- */
-let shareUrl = '', shareOgUrl = '';
+let shareUrl = '', shareOgUrl = '', shareBlobs = null;
+const SHARE_DAYS = 90; // must match the server's SHARE_DAYS (and the R2 lifecycle rule on s/)
+document.querySelectorAll('.keepDays').forEach(e => { e.textContent = SHARE_DAYS; });
 function ogCanvas(work) {
   // 1200×630 card: the paper centred on a desk tone, small site name in the corner
   const W = 1200, H = 630, c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -886,34 +889,48 @@ function ogCanvas(work) {
   return c;
 }
 const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
+// opening the sheet only prepares the images on this device; nothing leaves it until 「リンクをつくる」
 async function openShare() {
   if (!eng || brush || !inked) return;
   showSheet('shareSheet');
-  const go = $('shareGo'), cp = $('shareCopy'), note = $('shareNote');
-  go.disabled = cp.disabled = true; shareUrl = '';
+  const mk = $('shareMake'), note = $('shareNote');
+  $('shareGo').hidden = $('shareCopy').hidden = true; $('shareConsent').hidden = false;
+  mk.hidden = false; mk.disabled = true; shareUrl = ''; shareBlobs = null;
   note.textContent = '共有用の画像をつくっています…';
   await new Promise(r => setTimeout(r, 30));
+  // the full image: long side 1600 px is plenty for a phone screen and keeps the upload small
+  const work = workCanvas(Math.min(1600 / eng.H, 1600 / eng.W));
+  const og = ogCanvas(work);
+  const [ogB, imgB] = await Promise.all([toBlob(og, 'image/jpeg', 0.82), canWebP ? toBlob(work, 'image/webp', 0.84) : toBlob(work, 'image/jpeg', 0.82)]);
+  if (shareOgUrl) URL.revokeObjectURL(shareOgUrl);
+  shareOgUrl = URL.createObjectURL(ogB); $('ogImg').src = shareOgUrl;
+  needDraw = true; kick();
+  shareBlobs = { ogB, imgB };
+  note.textContent = 'リンクを送ると、この画像つきで表示されます。';
+  mk.disabled = false;
+}
+$('shareMake').addEventListener('click', async () => {
+  if (!shareBlobs) return;
+  const mk = $('shareMake'), note = $('shareNote');
+  mk.disabled = true; note.textContent = 'リンクをつくっています…';
   try {
-    const work = workCanvas(Math.min(1, 2000 / eng.H, 2000 / eng.W) * Math.min(coarse ? 1.5 : 2, 4096 / eng.H, 4096 / eng.W));
-    const og = ogCanvas(work);
-    // OG card stays JPEG (every crawler reads it); the full image goes as WebP where the browser can write it
-    const [ogB, imgB] = await Promise.all([toBlob(og, 'image/jpeg', 0.82), canWebP ? toBlob(work, 'image/webp', 0.86) : toBlob(work, 'image/jpeg', 0.86)]);
-    if (shareOgUrl) URL.revokeObjectURL(shareOgUrl);
-    shareOgUrl = URL.createObjectURL(ogB); $('ogImg').src = shareOgUrl;
-    needDraw = true; kick();
-    note.textContent = 'リンクをつくっています…';
-    const fd = new FormData(); fd.append('og', ogB, 'og.jpg'); fd.append('img', imgB, imgB.type === 'image/webp' ? 'img.webp' : 'img.jpg');
+    const fd = new FormData(); fd.append('og', shareBlobs.ogB, 'og.jpg');
+    fd.append('img', shareBlobs.imgB, shareBlobs.imgB.type === 'image/webp' ? 'img.webp' : 'img.jpg');
     const res = await fetch('api/share', { method: 'POST', body: fd });
     const j = await res.json().catch(() => ({}));
     if (!res.ok || !j.url) throw new Error(j.error || 'upload');
     shareUrl = j.url;
-    note.textContent = 'リンクを送ると、この画像つきで表示されます。';
-    go.disabled = cp.disabled = false;
-    go.hidden = !navigator.share;
+    const exp = j.expires ? new Date(j.expires) : new Date(Date.now() + SHARE_DAYS * 864e5);
+    note.textContent = `リンクができました。${exp.getMonth() + 1}月${exp.getDate()}日まで表示されます。`;
+    mk.hidden = true; $('shareConsent').hidden = true;
+    const go = $('shareGo'), cp = $('shareCopy');
+    cp.hidden = false; cp.disabled = false; cp.textContent = 'リンクをコピー';
+    go.hidden = !navigator.share; go.disabled = false;
   } catch (e) {
     note.textContent = 'リンクをつくれませんでした。通信を確かめて、もう一度お試しください。';
+    mk.disabled = false;
   }
-}
+});
 $('shareGo').addEventListener('click', async () => {
   if (!shareUrl) return;
   try { await navigator.share({ title: 'Web書道', text: '書き初めを書きました', url: shareUrl }); }

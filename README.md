@@ -64,3 +64,10 @@ npm run dev      # http://localhost:8787 （R2 はローカルで模擬されま
 
 - `/api/share` は誰でも画像を上げられます。サイズ・形式・同一オリジンは確認していますが、公開するなら Cloudflare の Rate Limiting ルールや Turnstile を足すのがおすすめです。
 - 共有した画像は消えません。必要なら R2 のライフサイクルルールで期限を決めてください。
+
+## 共有画像の保持期間（90日）
+
+共有した画像は R2 の `s/<id>/` に置かれます。保持期間は 90 日です（`src/app.js` の `SHARE_DAYS` と、Worker の変数 `SHARE_DAYS`（省略時 90）をそろえる）。
+
+- Worker 側：アップロードから 90 日を過ぎた作品は、`/s/<id>` と `/i/<id>/…` が 404 を返します。
+- 実際の削除：R2 → バケット `web-shodo` → Settings → Object lifecycle rules → Add rule で、プレフィックス `s/`、「Delete uploaded objects」を「90 days」に設定してください。フォント（`fonts/`）は対象外にすること。

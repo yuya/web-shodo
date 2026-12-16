@@ -45,6 +45,11 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .capsule{display:flex;align-items:center;gap:0;border-radius:999px;padding:2px}
 .ib{width:44px;height:44px;border:0;background:none;border-radius:50%;display:grid;place-items:center;color:var(--label);transition:transform .15s ease-out,background .15s}
 .ib:active{transform:scale(.92);background:var(--fill-2)}
+.consent{padding:12px 16px;margin:0 0 4px}
+.consent p,.about .txt p{margin:0 0 8px;font:400 14px/1.6 var(--font);color:var(--label-2)}
+.consent p:last-child,.about .txt p:last-child{margin:0}
+.about .txt{padding:12px 16px}
+.consent b,.about b{color:var(--label);font-weight:700}
 .mi:disabled{opacity:.35;cursor:default}
 .ib:disabled{color:var(--label-3);cursor:default;transform:none;background:none}
 .ib svg{width:23px;height:23px}
@@ -230,6 +235,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 <div class="scrim" id="scrim" hidden></div>
 <div class="menu glass" id="menu" role="menu" aria-label="その他" hidden>
   <button class="mi" role="menuitem" id="miSave">画像を保存<svg class="i" viewBox="0 0 24 24"><path d="M12 3.5v11M8 10.5l4 4 4-4"/><path d="M4.5 15v3.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V15"/></svg></button>
+  <button class="mi" role="menuitem" id="miAbout">このサイトについて<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".9" fill="currentColor"/></svg></button>
   <button class="mi" role="menuitem" id="miHelp">書き方のこつ<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2-2.4 3.6"/><circle cx="12" cy="17" r=".9" fill="currentColor"/></svg></button>
   <div class="msep"></div>
   <button class="mi danger" role="menuitem" id="miNew">新しい紙にする<svg class="i" viewBox="0 0 24 24"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/></svg></button>
@@ -333,8 +339,36 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   <div class="sb">
     <img class="prev ogprev" id="ogImg" alt="共有したときに表示される画像のプレビュー">
     <p class="foot" id="shareNote" style="text-align:center;margin:12px 8px 14px;-webkit-user-select:text;user-select:text;word-break:break-all"></p>
-    <button class="btn pri" id="shareGo" disabled>共有する</button>
-    <button class="btn sec" id="shareCopy" disabled>リンクをコピー</button>
+    <div class="grp consent" id="shareConsent">
+      <p>「リンクをつくる」を押すと、上の画像と作品の画像の2枚がサーバー（Cloudflare）に送られ、リンクを知っている人なら誰でも見られるようになります。</p>
+      <p>画像は<b class="keepDays">90</b>日たつと自動で消え、リンクも表示されなくなります。途中で消すことはできません。</p>
+    </div>
+    <button class="btn pri" id="shareMake">リンクをつくる</button>
+    <button class="btn pri" id="shareGo" hidden>共有する</button>
+    <button class="btn sec" id="shareCopy" hidden>リンクをコピー</button>
+  </div>
+</section>
+
+<section class="sheet" id="aboutSheet" role="dialog" aria-modal="true" aria-labelledby="abT" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="abT">このサイトについて</h2><button class="done" data-close>完了</button></div>
+  <div class="sb about">
+    <p class="gh">書いたものの扱い</p>
+    <div class="grp"><div class="txt">
+      <p>書く・取り消す・保存する（PNG・GIF・MP4）は、すべてこの端末の中だけで行います。書いた作品や書き順がサーバーに送られることはありません。</p>
+      <p>書きかけの紙と書き順は、次に開いたときに続きから書けるよう、このブラウザの中に保存しています。</p>
+    </div></div>
+    <p class="gh">共有したとき</p>
+    <div class="grp"><div class="txt">
+      <p>共有画面で「リンクをつくる」を押したときだけ、リンク用の画像と作品の画像の2枚をサーバー（Cloudflare R2）に送ります。名前や端末の情報は送りません。</p>
+      <p>送った画像は、リンクを知っている人なら誰でも見られます。リンクは推測しにくい文字列ですが、公開されたものとしてお考えください。</p>
+      <p>画像は送ってから<b class="keepDays">90</b>日たつと自動で消え、リンクを開いても「見つかりません」と表示されます。SNSに貼ったリンクの画像も、各サービスの保存期間が過ぎると表示されなくなります。期限前に個別に消すことはできません。</p>
+      <p>個人情報や、他人の権利を侵すものは共有しないでください。</p>
+    </div></div>
+    <p class="gh">免責</p>
+    <div class="grp"><div class="txt">
+      <p>このサイトは無保証で提供しています。保存した画像や共有したリンクが失われたり、表示されなくなったりしても責任を負いかねます。大切な作品は「画像を保存」で手元に保存してください。</p>
+    </div></div>
   </div>
 </section>
 

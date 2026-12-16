@@ -1,5 +1,7 @@
 // GET /i/<id>/og.jpg | /i/<id>/img.jpg | /i/<id>/img.webp  — images straight from R2.
 
+import { expired } from '../../_retention.js';
+
 const ID = /^[A-Za-z0-9]{10}$/;
 const FILES = new Set(['og.jpg', 'img.jpg', 'img.webp']);
 
@@ -8,13 +10,13 @@ export async function onRequestGet({ params, env }) {
   if (!env.SHODO || !ID.test(id) || !FILES.has(file)) return new Response('Not found', { status: 404 });
 
   const obj = await env.SHODO.get(`s/${id}/${file}`);
-  if (!obj) return new Response('Not found', { status: 404 });
+  if (!obj || expired(env, obj.uploaded)) return new Response('Not found', { status: 404 });
 
   const headers = new Headers();
   obj.writeHttpMetadata(headers);
   headers.set('etag', obj.httpEtag);
   headers.set('content-type', file.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
-  headers.set('cache-control', 'public, max-age=31536000, immutable');
+  headers.set('cache-control', 'public, max-age=86400'); // not immutable: it disappears after the retention period
   headers.set('x-content-type-options', 'nosniff');
   return new Response(obj.body, { headers });
 }

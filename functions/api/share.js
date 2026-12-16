@@ -1,6 +1,8 @@
 // POST /api/share  (multipart: og = 1200x630 JPEG card, img = the work as WebP or JPEG)
 // Stores both in R2 under s/<id>/ and returns the share page URL.
 
+import { expiresAt } from '../_retention.js';
+
 const LIMITS = { og: 1.5 * 1024 * 1024, img: 6 * 1024 * 1024 };
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 
@@ -50,5 +52,5 @@ export async function onRequestPost({ request, env }) {
   await Promise.all([put('og', files.og), put('img', files.img)]);
 
   const base = env.PUBLIC_ORIGIN || new URL(request.url).origin;
-  return Response.json({ id, url: `${base}/s/${id}` }, { headers: { 'cache-control': 'no-store' } });
+  return Response.json({ id, url: `${base}/s/${id}`, expires: expiresAt(env, new Date()).toISOString() }, { headers: { 'cache-control': 'no-store' } });
 }

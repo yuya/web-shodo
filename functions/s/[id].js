@@ -1,6 +1,8 @@
 // GET /s/<id> — the shared page. Crawlers (X, LINE, Slack, Discord…) read the
 // og:image here; people see the work and a button to write their own.
 
+import { expired, expiresAt, shareDays } from '../_retention.js';
+
 const ID = /^[A-Za-z0-9]{10}$/;
 
 export async function onRequestGet({ params, env, request }) {
@@ -8,6 +10,8 @@ export async function onRequestGet({ params, env, request }) {
   if (!env.SHODO || !ID.test(id)) return notFound();
   const head = await env.SHODO.head(`s/${id}/og.jpg`);
   if (!head) return notFound();
+  if (expired(env, head.uploaded)) return notFound(`公開期間（${shareDays(env)}日）が過ぎたため、この作品は表示できません。`);
+  const until = new Date(expiresAt(env, head.uploaded).getTime() + 9 * 3600e3), untilJa = `${until.getUTCFullYear()}年${until.getUTCMonth() + 1}月${until.getUTCDate()}日`; // JST
 
   const origin = env.PUBLIC_ORIGIN || new URL(request.url).origin;
   const page = `${origin}/s/${id}`;
@@ -55,7 +59,7 @@ p{color:var(--label-2);font-size:13px;margin:12px 0 0}
 <h1>Web書道</h1>
 <img src="${img}" alt="Web書道で書いた作品">
 <a href="/">自分も書いてみる</a>
-<p>指やペンで書ける書き初め</p>
+<p>指やペンで書ける書き初め ・ この作品は${untilJa}ごろまで表示されます</p>
 </body>
 </html>`;
   return new Response(html, {
@@ -67,8 +71,8 @@ p{color:var(--label-2);font-size:13px;margin:12px 0 0}
   });
 }
 
-function notFound() {
-  return new Response('<!doctype html><meta charset="utf-8"><title>見つかりません</title><p style="font-family:sans-serif;padding:24px">この作品は見つかりませんでした。<a href="/">Web書道へ</a></p>', {
+function notFound(msg = 'この作品は見つかりませんでした。') {
+  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>見つかりません</title><p style="font-family:sans-serif;padding:24px;line-height:1.6">${msg}<br><a href="/">Web書道で書いてみる</a></p>`, {
     status: 404,
     headers: { 'content-type': 'text/html; charset=utf-8' },
   });
