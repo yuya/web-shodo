@@ -898,8 +898,10 @@ async function openShare() {
   mk.hidden = false; mk.disabled = true; shareUrl = ''; shareBlobs = null;
   note.textContent = '共有用の画像をつくっています…';
   await new Promise(r => setTimeout(r, 30));
-  // the full image: long side 1600 px is plenty for a phone screen and keeps the upload small
-  const work = workCanvas(Math.min(1600 / eng.H, 1600 / eng.W));
+  // the uploaded image only backs the share page, so it is kept small for R2 (long side 1280 px);
+  // 「写真に保存」 renders its own full-resolution image separately
+  const SHARE_MAX = 1280;
+  const work = workCanvas(Math.min(SHARE_MAX / eng.H, SHARE_MAX / eng.W));
   const og = ogCanvas(work);
   const [ogB, imgB] = await Promise.all([toBlob(og, 'image/jpeg', 0.82), canWebP ? toBlob(work, 'image/webp', 0.84) : toBlob(work, 'image/jpeg', 0.82)]);
   if (shareOgUrl) URL.revokeObjectURL(shareOgUrl);
