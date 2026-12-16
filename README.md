@@ -51,7 +51,7 @@ npm run dev      # http://localhost:8787 （R2 はローカルで模擬されま
 3. お手本用の筆文字フォントを R2 に置く（フォントファイルはリポジトリに入れないこと）
    ```sh
    npx wrangler r2 object put web-shodo/fonts/tamanegi-geki.ttf --file 玉ねぎ楷書激.ttf --remote
-   npx wrangler r2 object put web-shodo/fonts/ounen.otf --file 桜鯰フォント.otf --remote
+   npx wrangler r2 object put web-shodo/fonts/Ounen-mouhitsu.otf --file Ounen-mouhitsu.otf --remote
    ```
    ブラウザにはフォントファイルを送らず、書く文字の輪郭だけを返します。置いたフォントだけが書体の一覧に出ます。
 4. 独自ドメインを使うなら、`wrangler.toml` の `PUBLIC_ORIGIN`（例 `https://shodo.example.com`）を設定
