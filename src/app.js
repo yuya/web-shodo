@@ -759,6 +759,10 @@ async function encodeForSave() {
   blobUrl = URL.createObjectURL(blob); img.src = blobUrl;
   const f = SAVE_FMTS.find(x => x[0] === S.saveFmt) || SAVE_FMTS[0];
   const info = `${saveCanvas.width} × ${saveCanvas.height} px ・ ${f[1]} ・ ${fmtSize(blob.size)}`;
+  // phones: the share sheet's 「画像を保存」 puts it straight into Photos; the plain download stays as a second button
+  const ph = $('savePhotos'), file = shareFile();
+  ph.hidden = !file; ph.disabled = false;
+  go.textContent = file ? 'ファイルとして保存' : '保存'; go.classList.toggle('sec', !!file); go.classList.toggle('pri', !file);
   if (dl || OWN_SITE) { go.hidden = false; go.disabled = false; note.textContent = `${info}。お手本の透かしは写りません。`; }
   else { go.hidden = true; note.textContent = `${info}。画像を長押し（パソコンでは右クリック）して保存できます。`; }
 }
@@ -773,10 +777,22 @@ async function openSave() {
   needDraw = true; kick();
   await encodeForSave();
 }
+function shareFile() {
+  if (!blob || !OWN_SITE || !navigator.canShare) return null;
+  // Photos takes PNG and JPEG everywhere; WebP only on newer systems, so offer Photos only for PNG
+  if (blob.type !== 'image/png') return null;
+  const f = new File([blob], `web-shodo-${fileStamp()}.png`, { type: 'image/png' });
+  try { return navigator.canShare({ files: [f] }) ? f : null; } catch (e) { return null; }
+}
+$('savePhotos').addEventListener('click', async () => {
+  const f = shareFile(); if (!f) return;
+  try { await navigator.share({ files: [f] }); closeSheet(); }
+  catch (e) { /* cancelled */ }
+});
 $('saveGo').addEventListener('click', async () => {
   if (!blob) return;
   const name = `web-shodo-${fileStamp()}.${blob.type === 'image/webp' ? 'webp' : 'png'}`;
-  if (!dl) { const a = document.createElement('a'); a.href = blobUrl; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('保存しました'); closeSheet(); return; }
+  if (!dl) { const a = document.createElement('a'); a.href = blobUrl; a.download = name; document.body.appendChild(a); a.click(); a.remove(); closeSheet(); return; }
   const go = $('saveGo'); go.disabled = true;
   try { const r = await dl.save({ filename: name, data: blob }); if (r && r.status === 'saved') toast('保存しました'); closeSheet(); }
   catch (err) {
