@@ -21,12 +21,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
 
   const glyphs = {};
   for (const ch of chars) {
-    const g = font.charToGlyph(ch);
-    if (!g || g.index === 0) { glyphs[ch] = null; continue; } // .notdef: let the page fall back
-    const path = g.getPath(0, 0, 1000);
-    const bb = path.getBoundingBox();
-    const d = path.toPathData(1);
-    glyphs[ch] = d ? { d, x1: bb.x1, y1: bb.y1, x2: bb.x2, y2: bb.y2 } : null;
+    try { glyphs[ch] = font.outline(ch); } catch (e) { glyphs[ch] = null; } // missing glyph: the page falls back to 楷書
   }
   const res = Response.json({ em: 1000, glyphs }, {
     headers: { 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' },

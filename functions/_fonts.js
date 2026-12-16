@@ -6,6 +6,20 @@
 //   npx wrangler r2 object put web-shodo/fonts/tamanegi-geki.ttf --file 玉ねぎ楷書激.ttf --remote
 //   npx wrangler r2 object put web-shodo/fonts/ounen.ttf         --file 桜鯰フォント.ttf --remote
 import opentype from 'opentype.js';
+import { isTrueType, openTrueType } from './_ttf.js';
+
+// CFF (.otf) fonts go through opentype.js; wrap it in the same { outline(ch) } shape as the TrueType reader
+function openWithOpentype(buf) {
+  const f = opentype.parse(buf, { lowMemory: true });
+  return {
+    outline(ch) {
+      const g = f.charToGlyph(ch);
+      if (!g || g.index === 0) return null;
+      const path = g.getPath(0, 0, 1000), bb = path.getBoundingBox(), d = path.toPathData(1);
+      return d ? { d, x1: bb.x1, y1: bb.y1, x2: bb.x2, y2: bb.y2 } : null;
+    },
+  };
+}
 
 export const SERVER_FONTS = {
   // the short name, or the file's own name as it comes from the distributor
@@ -25,7 +39,7 @@ export function loadFont(env, id) {
       .then(async (obj) => {
         if (!obj) { lastError[id] = 'not_in_r2'; return null; }
         const buf = await obj.arrayBuffer();
-        try { return opentype.parse(buf, { lowMemory: true }); }
+        try { return isTrueType(buf) ? openTrueType(buf) : openWithOpentype(buf); }
         catch (e) { lastError[id] = `parse: ${e && e.message} (${buf.byteLength} bytes)`; return null; }
       })
       .catch((e) => { lastError[id] = `r2: ${e && e.message}`; return null; });
