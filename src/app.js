@@ -462,7 +462,7 @@ function endStroke(t) {
   if (stab) { t = stabFinish(t); stab = null; }
   tlEnd(t);
   if (S.feel.hud) { clearTimeout(endStroke.hudT); endStroke.hudT = setTimeout(() => { if (!brush) $('hud').hidden = true; }, 1500); }
-  brush.end(t); brush = null; strokeId = null; sheetChanged = true; miniStale = true;
+  brush.end(t); brush = null; strokeId = null; sheetChanged = true; miniStale = true; inked = true; paintInkUI();
   updateUndo(); kick();
 }
 function cancelStroke() {
@@ -555,8 +555,21 @@ function updateUndo() {
   $('undoBtn').disabled = !eng || !eng.canUndo();
   $('redoBtn').disabled = !eng || !eng.canRedo();
 }
-function doUndo() { if (brush) return; if (eng.undo()) { tlUndo(); sheetChanged = true; miniStale = true; updateUndo(); kick(); } }
-function doRedo() { if (brush) return; if (eng.redo()) { tlRedo(); sheetChanged = true; miniStale = true; updateUndo(); kick(); } }
+/* 保存・共有 are off while the sheet is blank. A stroke always inks it; after undo / redo / 新しい紙 /
+   restoring, look at the pigment itself (a quick read of the sheet, only at those moments). */
+var inked = false, inkCheckT = 0;
+function paintInkUI() { $('shareBtn').disabled = !inked; $('miSave').disabled = !inked; }
+function checkInkSoon() {
+  clearTimeout(inkCheckT);
+  inkCheckT = setTimeout(() => {
+    if (!eng || !eng.kind) { inked = false; paintInkUI(); return; }
+    const d = eng.snapshot().data; let any = false;
+    for (let i = 0; i < d.length; i += 4 * 3) if (d[i] > 1 || d[i + 1] > 1 || d[i + 2] > 1) { any = true; break; }
+    inked = any; paintInkUI();
+  }, 60);
+}
+function doUndo() { if (brush) return; if (eng.undo()) { tlUndo(); sheetChanged = true; miniStale = true; updateUndo(); checkInkSoon(); kick(); } }
+function doRedo() { if (brush) return; if (eng.redo()) { tlRedo(); sheetChanged = true; miniStale = true; updateUndo(); checkInkSoon(); kick(); } }
 $('undoBtn').addEventListener('click', doUndo);
 $('redoBtn').addEventListener('click', doRedo);
 document.addEventListener('keydown', (e) => {
@@ -622,7 +635,7 @@ $('moreBtn').addEventListener('click', (e) => { e.stopPropagation(); menuOpen ? 
 document.addEventListener('pointerdown', (e) => { if (menuOpen && !e.target.closest('#menu') && !e.target.closest('#moreBtn')) closeMenu(); }, true);
 $('miSave').addEventListener('click', () => { closeMenu(); openSave(); });
 $('miHelp').addEventListener('click', () => { closeMenu(); showSheet('helpSheet'); });
-$('miNew').addEventListener('click', () => { closeMenu(); if (!brush) { eng.clearSheet(); tlClear(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); } });
+$('miNew').addEventListener('click', () => { closeMenu(); if (!brush) { eng.clearSheet(); tlClear(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); } });
 
 /* ---------- sheets ---------- */
 let openSheet = null, lastFocus = null;
@@ -727,7 +740,7 @@ toggle('sVertical', () => S.vertical, v => { S.vertical = v; save(); if (eng) en
 const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + ' 紙を変えると、いま書いている作品は消えます。'; };
 const paintPaper = segment('sPaper', Object.values(PAPERS).map(p => [p.id, p.name]), () => S.paper, v => {
   if (v === S.paper) return;
-  const go = () => { S.paper = v; save(); setupPaper(); tlReset(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); };
+  const go = () => { S.paper = v; save(); setupPaper(); tlReset(); inked = false; paintInkUI(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); };
   if (eng && eng.canUndo()) confirmBox(`${PAPERS[v].name}に変えますか？`, 'いまの作品は消えて、取り消しでも戻せません。', '紙を変える').then(ok => { if (ok) go(); else paintPaper(); });
   else go();
 });
@@ -818,7 +831,7 @@ async function encodeForSave() {
   else { go.hidden = true; note.textContent = `${info}。画像を長押し（パソコンでは右クリック）して保存できます。`; }
 }
 async function openSave() {
-  if (!eng || brush) return;
+  if (!eng || brush || !inked) return;
   showSheet('saveSheet'); saveFmtPaint();
   $('saveGo').disabled = true; $('saveNote').textContent = '画像をつくっています…';
   await new Promise(r => setTimeout(r, 30));
@@ -874,7 +887,7 @@ function ogCanvas(work) {
 }
 const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
 async function openShare() {
-  if (!eng || brush) return;
+  if (!eng || brush || !inked) return;
   showSheet('shareSheet');
   const go = $('shareGo'), cp = $('shareCopy'), note = $('shareNote');
   go.disabled = cp.disabled = true; shareUrl = '';
@@ -956,7 +969,7 @@ async function restoreSheet() {
     if (!v || !v.blob || v.paper !== S.paper || eng.canUndo() || brush) return;
     const bmp = await createImageBitmap(v.blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     if (eng.canUndo() || brush) return; // already writing: don't paint over it
-    eng.restore(bmp); if (bmp.close) bmp.close();
+    eng.restore(bmp); if (bmp.close) bmp.close(); checkInkSoon();
     // 書き順: carry on the saved record; without one, the restored sheet is where the time-lapse starts
     if (v.tl && Array.isArray(v.tl.recs)) { tl.recs = v.tl.recs; tl.pos = v.tl.recs.length; tl.base = v.tl.base || null; }
     else { tlReset(); tl.base = v.blob; }
@@ -989,6 +1002,7 @@ if (eng) {
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast('画面を読み込み直してください', 6000); });
   readBg();
   setupPaper();
+  paintInkUI();
   restoreSheet();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { needDraw = true; kick(); });
   if (!S.tipsSeen) setTimeout(() => toast('ゆっくり書くと太く、速く払うとかすれます', 5200), 600);
