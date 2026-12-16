@@ -14,14 +14,20 @@ export const SERVER_FONTS = {
 };
 
 const parsed = new Map(); // isolate-level cache: id -> Promise<Font|null>
+export const lastError = {}; // id -> why the font couldn't be read (shown by /api/glyphs)
 
 export function loadFont(env, id) {
   const meta = SERVER_FONTS[id];
   if (!meta || !env.SHODO) return Promise.resolve(null);
   if (!parsed.has(id)) {
     const p = getEither(env, meta.keys)
-      .then(async (obj) => (obj ? opentype.parse(await obj.arrayBuffer()) : null))
-      .catch(() => null);
+      .then(async (obj) => {
+        if (!obj) { lastError[id] = 'not_in_r2'; return null; }
+        const buf = await obj.arrayBuffer();
+        try { return opentype.parse(buf, { lowMemory: true }); }
+        catch (e) { lastError[id] = `parse: ${e && e.message} (${buf.byteLength} bytes)`; return null; }
+      })
+      .catch((e) => { lastError[id] = `r2: ${e && e.message}`; return null; });
     parsed.set(id, p);
     p.then((f) => { if (!f) parsed.delete(id); }); // retry later if missing
   }

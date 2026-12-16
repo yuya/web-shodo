@@ -1,7 +1,7 @@
 // GET /api/glyphs?f=<font id>&t=<characters>
 // -> { em: 1000, glyphs: { "<ch>": { d, x1, y1, x2, y2 } | null } }
 // Outlines are in px for a 1000px font, baseline at y=0, y pointing down.
-import { loadFont } from '../_fonts.js';
+import { loadFont, lastError } from '../_fonts.js';
 
 const MAX_CHARS = 40;
 
@@ -17,7 +17,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
   if (hit) return hit;
 
   const font = await loadFont(env, id);
-  if (!font) return Response.json({ error: 'font_unavailable' }, { status: 404, headers: { 'cache-control': 'no-store' } });
+  if (!font) return Response.json({ error: 'font_unavailable', reason: lastError[id] || 'unknown' }, { status: 404, headers: { 'cache-control': 'no-store' } });
 
   const glyphs = {};
   for (const ch of chars) {
