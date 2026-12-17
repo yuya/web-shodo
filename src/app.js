@@ -1155,7 +1155,7 @@ $('shareCopy').addEventListener('click', async () => {
 });
 $('shareBtn').addEventListener('click', openShare);
 if (OWN_SITE && location.protocol !== 'file:') {
-  fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+  fetch('api/health').then(r => r.ok ? r.json() : null).then(j => {
     if (!j) return;
     if (j.ok === true) $('shareBtn').hidden = false;
     serverFonts = new Set(Array.isArray(j.fonts) ? j.fonts : []);
