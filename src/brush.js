@@ -14,11 +14,13 @@ function crPoint(P0, P1, P2, P3, s) {
   return L(B1, B2, t1, t2);
 }
 
+const LEAN = [Math.cos(0.8), Math.sin(0.8)]; // the slant of a leaning brush on the paper (≈46°, down to the right)
+
 class Brush {
   constructor(eng, c, x, y, t, pr, area) {
     this.e = eng; this.c = c;
     this.pts = [{ x, y, t, p: pr }];
-    this.press = 0.35; this.anc = [x, y]; this.hold = 0; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
+    this.press = 0.35; this.lean = 1; this.anc = [x, y]; this.hold = 0; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
     this.k = 0; this.tProc = t; this.t0 = t;
     this.pos = [x, y]; this.p = 0; this.v = 0; this.vmm = 0; this.L = c.load0 ?? 1; this.arc = 0; this.still = 0;
     this.rPrev = c.R * c.tip; this.dPrev = 0; this.dir = [0.8, 0.6]; this.angPrev = null;
@@ -111,16 +113,31 @@ class Brush {
       pt *= 0.16 + 0.84 * smooth(0, 95, this.tProc - this.t0);
       this.p += (pt - this.p) * (1 - Math.exp(-dt / 0.028));
     }
+    // 筆の傾き: a brush is held leaning, hairs pointing up and to the left, so where it lands (起筆) and
+    // where it is pressed down in place (溜め) the hairs splay along that slant: a slanted, flat-sided
+    // mark instead of a round blob. Only there — once the brush travels the footprint rounds again, so
+    // a moving stroke's width doesn't depend on its direction.
+    const leanMax = F.lean ?? 0.85;
+    // mid-stroke only a real 溜め (a deliberate stop) leans the brush again, not a brief hesitation
+    const leanAfter = this.arc < c.R * 2 ? 0.06 : 0.25;
+    if (this.hold > leanAfter) this.lean += (1 - this.lean) * (1 - Math.exp(-dt / (this.arc < c.R * 2 ? 0.2 : 0.4)));
+    else this.lean *= Math.exp(-len / (c.R * 1.4 + 1));
     const pressK = (0.88 + 0.32 * this.press) * Math.pow(this.areaK, 0.8);
-    const r = c.R * (c.tip * Math.min(1, this.p * 5) + (1 - c.tip) * Math.pow(this.p, 1.15)) * pressK;
+    const r0 = c.R * (c.tip * Math.min(1, this.p * 5) + (1 - c.tip) * Math.pow(this.p, 1.15)) * pressK;
+    // resting (or barely moving): the footprint is a stadium along the slant; moving: the usual round sweep
+    const resting = len < 0.12 * r0 && (this.arc < c.R * 1.5 || this.hold > 0.25), la = resting ? leanMax * this.lean : 0;
+    const r = r0 * (1 - 0.24 * la), lh = r0 * 0.62 * la;
     const dry = clamp(c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.4, 0.02, this.L)) + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
     // a brush resting in one place keeps feeding ink into the paper; F.wet sets how fast that pool grows
-    const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p) * (F.wet + (1 - F.wet) * smooth(0, F.thick, this.vmm));
+    // …but the pool stops spreading after a moment, so a long 溜め doesn't grow into a round puddle
+    const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p) * (F.wet + (1 - F.wet) * smooth(0, F.thick, this.vmm)) / (1 + 1.2 * Math.max(0, this.still - 0.3));
     const mm2 = (2 * r * len + Math.PI * r * r * dt * 2.2) / (c.ppm * c.ppm);
     this.L = Math.max(0, this.L - mm2 * (0.35 + 0.65 * flow / c.flow) / c.cap);
     if (this.n >= 1024) this._flush();
     const o = this.n * 16, b = this.buf;
-    b[o] = x0; b[o + 1] = y0; b[o + 2] = x1; b[o + 3] = y1;
+    const lx = LEAN[0] * lh, ly = LEAN[1] * lh;
+    if (lh > 0.04 * r) { b[o] = x1 - lx; b[o + 1] = y1 - ly; b[o + 2] = x1 + lx; b[o + 3] = y1 + ly; }
+    else { b[o] = x0; b[o + 1] = y0; b[o + 2] = x1; b[o + 3] = y1; }
     b[o + 4] = this.rPrev; b[o + 5] = r; b[o + 6] = dt; b[o + 7] = flow;
     b[o + 8] = this.dPrev; b[o + 9] = dry; b[o + 10] = ang0; b[o + 11] = ang;
     b[o + 12] = this.arc; b[o + 13] = len; b[o + 14] = this.p; b[o + 15] = this.still;
