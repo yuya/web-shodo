@@ -71,3 +71,11 @@ npm run dev      # http://localhost:8787 （R2 はローカルで模擬されま
 
 - Worker 側：アップロードから 90 日を過ぎた作品は、`/s/<id>` と `/i/<id>/…` が 404 を返します。
 - 実際の削除：R2 → バケット `web-shodo` → Settings → Object lifecycle rules → Add rule で、プレフィックス `s/`、「Delete uploaded objects」を「90 days」に設定してください。フォント（`fonts/`）は対象外にすること。
+
+## 安全まわり（2026-12）
+
+- お手本の書体（玉ねぎ激・桜鯰）は `/api/glyph` が1文字ずつ PNG にして返します（輪郭データは出さない）。キャッシュにない文字は 1IP あたり毎分60文字まで。
+- 共有は 1IP あたり毎分4件（サーバー）＋1端末1日10件（ページ側）。共有時に削除キーを発行し、⋯メニュー「共有したリンク」から本人が削除できます。
+- 作品ページは `noindex`。下の「この作品を報告する」と `/report.html`（お問い合わせ）は R2 の `reports/` に保存され、`/admin.html` で読んで作品を削除できます。
+- 回数制限は `wrangler.toml` の `[[ratelimits]]`（Workers Rate Limiting、無料プランで可）。
+- アクセス解析：Cloudflare ダッシュボード → Web Analytics → サイトを追加（web-shodo.yuya.im、自動設定）。Cookie は使いません。「このサイトについて」に記載済み。

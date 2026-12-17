@@ -213,10 +213,10 @@ void main(){ vec3 e=min(texture(uI,gl_FragCoord.xy/uSim).rgb,vec3(0.996));
 const VS_FULL = GLH + `void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
 /* screen: desk, paper, お手本 seen through the paper, ink, wet sheen */
 const FS_COMP = GLH + GLHASH + `
-uniform sampler2D uW,uD,uC,uP,uG;
+uniform sampler2D uW,uD,uC,uP,uG,uS;
 uniform vec2 uCanvas,uSim; uniform vec4 uRect;
 uniform vec3 uStrokeA,uPaper,uBg,uGuideTint;
-uniform float uGuide,uGrid,uShadow,uMode,uBorder,uDark;
+uniform float uGuide,uGrid,uShadow,uMode,uBorder,uDark,uSeal;
 out vec4 o;
 vec3 srgb(vec3 c){c=clamp(c,0.0,1.0);return mix(c*12.92,1.055*pow(c,vec3(1.0/2.4))-0.055,step(0.0031308,c));}
 void main(){
@@ -263,6 +263,14 @@ void main(){
     vec3 hv=normalize(normalize(vec3(-0.42,-0.58,0.7))+vec3(0.0,0.0,1.0));
     float sp=pow(max(dot(n,hv),0.0),48.0)*smoothstep(0.03,0.32,wet);
     c+=vec3(0.36)*sp+vec3(0.03)*smoothstep(0.08,0.7,wet)*dens;
+  }
+  // 落款: the seal is pressed last, in vermilion paste that takes the paper's grain; ink under it shows through
+  if(uSeal>0.5){
+    float sa=texture(uS,uv).r;
+    if(sa>0.003){
+      vec3 sc=vec3(0.56,0.05,0.028)*(1.0+(P.r-0.25)*0.16+(P.g-0.5)*0.12);
+      c=mix(c,sc*clamp(c/uPaper,0.0,1.0),sa*0.95);
+    }
   }
   o=vec4(srgb(c),1.0);
 }`;
@@ -416,6 +424,7 @@ class InkEngine {
     this.Pt = this._tex(W, H, gl.RGBA8, gl.LINEAR);
     this.GW = Math.ceil(W / 2); this.GH = Math.ceil(H / 2);
     this.Gt = this._tex(this.GW, this.GH, gl.RGBA8, gl.LINEAR);
+    this.St = this._tex(W, H, gl.R8, gl.LINEAR); this.hasSeal = 0; // 落款 (seal) coverage, full resolution
     const pdata = makePaper(W, H, ppm, kind, opts.seed || 7);
     gl.bindTexture(gl.TEXTURE_2D, this.Pt);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -834,6 +843,17 @@ class InkEngine {
     this.simTime += STEP;
   }
 
+  /* 落款: a canvas of the sheet's size (this.W × this.H) whose red channel is the seal's coverage; null removes it */
+  setSeal(canvas) {
+    const gl = this.gl;
+    this.hasSeal = canvas ? 1 : 0;
+    if (canvas) {
+      gl.bindTexture(gl.TEXTURE_2D, this.St);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.W, this.H, gl.RED, gl.UNSIGNED_BYTE, canvas);
+    }
+    this.dirty = true;
+  }
   setGuide(canvas) {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.Gt);
@@ -851,8 +871,8 @@ class InkEngine {
     this._use(this.pComp, {
       uCanvas: mode ? [w, h] : [this.canvas.width, this.canvas.height], uSim: [this.W, this.H], uRect: mode ? [0, 0, w, h] : v.rect,
       uStrokeA: this.inStroke ? this.strokeA : [0, 0, 0], uPaper: this.kind.paperLin, uBg: v.bg, uGuideTint: v.guideTint,
-      uGuide: v.guide, uGrid: v.grid, uShadow: v.shadow, uMode: mode ? 1 : 0, uBorder: this.kind.border ? 1 : 0,
-    }, { uW: this.Wt[this.cur], uD: this.Dt[this.cur], uC: this.Ct, uP: this.Pt, uG: this.Gt });
+      uGuide: v.guide, uGrid: v.grid, uShadow: v.shadow, uMode: mode ? 1 : 0, uBorder: this.kind.border ? 1 : 0, uSeal: this.hasSeal,
+    }, { uW: this.Wt[this.cur], uD: this.Dt[this.cur], uC: this.Ct, uP: this.Pt, uG: this.Gt, uS: this.St });
     gl.bindVertexArray(this.vFull);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);

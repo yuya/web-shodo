@@ -84,6 +84,7 @@ async function renderTimelapse({ fps, maxSec = 6, hold = 1, maxSide = 480, onFra
       }
     }
     for (let t = 0; t < TAIL; t += step) { E.step(rand, work); tc += step; await shots(); }
+    if (S.seal && S.seal.on) E.setSeal(sealMask(E.W, E.H, k)); // the seal goes on last, for the held final frame
     await onFrame(E.exportPixels(1), Math.max(1, Math.round(hold * fps)));
     if (onProgress) onProgress(1);
     return { w: E.W, h: E.H };

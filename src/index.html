@@ -3,7 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Web書道</title>
+<title>Web書道 — 指で書ける書き初め</title>
+<meta name="description" content="指やペンで、本物の墨のようににじむ書き初めが書けます。一画ずつ取り消し、お手本をなぞって練習、落款の印、書き順の動画まで。登録不要・無料。">
+<link rel="canonical" href="https://web-shodo.yuya.im/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Web書道">
+<meta property="og:title" content="Web書道 — 指で書ける書き初め">
+<meta property="og:description" content="本物の墨のようににじむ書き初めを、スマホで。お手本をなぞって、印を押して、書き順の動画で共有。">
+<meta property="og:url" content="https://web-shodo.yuya.im/">
+<meta property="og:image" content="https://web-shodo.yuya.im/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f2f2f7">
 <meta name="claude:search" content="書道の書き初めを、指やペンで半紙に書けるウェブアプリ。一画ずつ書いて取り消し・やり直しができ、墨のにじみ、かすれ、垂れ、飛び散りまで本物のように再現する。細筆から極太の大筆、墨や朱などの色を選べ、半紙の下にお手本の文字を透かしてなぞって練習できる。習字、毛筆、Japanese calligraphy, shodo, sumi ink brush.">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@5.3.3/400.css">
@@ -265,6 +277,13 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       <div class="r col"><label for="gText">お手本の文字（縦書き）</label><textarea class="field ta" id="gText" rows="2" enterkeyhint="enter" maxlength="20" autocomplete="off" spellcheck="false" placeholder="例：初日の出"></textarea><span class="hint">改行したところで次の行に移ります</span><div class="chips" id="gChips"></div></div>
       <div class="r col"><label for="gName">名前（左下に小さく入ります）</label><input class="field" id="gName" maxlength="14" autocomplete="off" enterkeyhint="done" placeholder="例：小六 山田花子"></div>
     </div>
+    <p class="gh">落款（印）</p>
+    <div class="grp">
+      <div class="r"><span id="sealOnL">印を押す</span><button class="sw2" role="switch" id="sealOn" aria-labelledby="sealOnL"></button></div>
+      <div class="r col" id="sealTextRow"><label for="sealText">印の文字（1〜4文字）</label><input class="field" id="sealText" maxlength="4" autocomplete="off" enterkeyhint="done" placeholder="空欄なら名前から"></div>
+      <div class="r" id="sealStyleRow"><span id="sealStyleL">彫り方</span><div class="seg sm" id="sealStyle" role="radiogroup" aria-labelledby="sealStyleL"></div></div>
+    </div>
+    <p class="foot">紙の左下、名前の下に朱色の印が押されます。お手本と違って、保存・共有する画像にも入ります。白文は文字が白く抜け、朱文は文字が赤く出ます。</p>
     <p class="gh" id="gFontL">書体</p>
     <div class="grp fonts" id="gFontList" role="radiogroup" aria-labelledby="gFontL"></div>
     <p class="gh">見え方</p>
@@ -350,6 +369,11 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   <div class="grab" aria-hidden="true"></div>
   <div class="sh"><h2 id="shT">作品を共有</h2><button class="done" data-close>閉じる</button></div>
   <div class="sb">
+    <div id="vidBox" hidden>
+      <button class="btn pri" id="shareVid">書き順の動画を送る</button>
+      <p class="foot" id="vidNote" style="margin:8px 8px 18px">動画はこの端末の中でつくり、Instagram・X・LINEなどへ直接渡します。サーバーには送りません。</p>
+      <p class="gh">リンクで共有</p>
+    </div>
     <img class="prev ogprev" id="ogImg" alt="共有したときに表示される画像のプレビュー">
     <p class="foot" id="shareNote" style="text-align:center;margin:12px 8px 14px;-webkit-user-select:text;user-select:text;word-break:break-all"></p>
     <div class="grp consent" id="shareConsent">
@@ -380,7 +404,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <div class="grp"><div class="txt">
       <p>書く・取り消す・保存する（PNG・GIF・MP4）は、すべてこの端末の中だけで行います。書いた作品や書き順がサーバーに送られることはありません。</p>
       <p>書きかけの紙と書き順は、次に開いたときに続きから書けるよう、このブラウザの中に保存しています。</p>
-      <p>書体（フォント）や動画づくりのプログラムを読み込むときは、外部の配信サービス（jsDelivr）やこのサイトのサーバーに接続します。このとき通常のアクセスと同じくIPアドレスなどが相手に届きますが、書いた内容は含まれません。お手本を「玉ねぎ激」「桜鯰」にしたときは、お手本の文字（例：迎春）をこのサイトのサーバーに送り、その文字の画像を受け取ります。</p>
+      <p>書体（フォント）や動画づくりのプログラムを読み込むときは、外部の配信サービス（jsDelivr）やこのサイトのサーバーに接続します。このとき通常のアクセスと同じくIPアドレスなどが相手に届きますが、書いた内容は含まれません。アクセス数を知るために、Cookieを使わないアクセス解析（Cloudflare Web Analytics）を使っています。お手本を「玉ねぎ激」「桜鯰」にしたときは、お手本の文字（例：迎春）をこのサイトのサーバーに送り、その文字の画像を受け取ります。</p>
     </div></div>
     <p class="gh">共有したとき</p>
     <div class="grp"><div class="txt">

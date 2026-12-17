@@ -60,13 +60,14 @@ const FEELS = {
   brisk: { thick: 15, fast: 400, min: 0.4, press: 1.0, wet: 0.7 },
   old: { thick: 40, fast: 1000, min: 0.36, press: 0.8, wet: 1.0 },
 };
-const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, { thick: 8, fast: 250, min: 0.45, press: 1.6, wet: 0.5 }), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, tipsSeen: false };
+const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, { thick: 8, fast: 250, min: 0.45, press: 1.6, wet: 0.5 }), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, tipsSeen: false };
 
 const KEY = 'kakizome.v1';
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
 S = Object.assign({}, DEF, S || {});
 S.guide = Object.assign({}, DEF.guide, (S && S.guide) || {});
+S.seal = Object.assign({}, DEF.seal, (S && S.seal) || {});
 if (!PAPERS[S.paper]) S.paper = 'hanshi';
 if (!(S.bstep >= 1 && S.bstep <= STEPS)) S.bstep = ({ fine: 2, mid: 6, big: 9, huge: 13 })[S.brush] || 9;
 S.bstep = Math.round(S.bstep);
@@ -256,6 +257,65 @@ function redGlyph(im) {
   }
   return c;
 }
+/* ---------- 落款 (the red seal) ---------- */
+// size and place on the sheet, in mm: lower left, under where the name goes
+function sealBox(k) {
+  const s = clamp(k.w * 0.085, 14, 30);
+  return { s, cx: k.w * 0.12, cy: k.h * 0.955 - s / 2 };
+}
+function sealChars() {
+  const t = Array.from((S.seal.text || '').replace(/\s+/g, ''));
+  if (t.length) return t.slice(0, 4);
+  const n = Array.from((S.guide.name || '').replace(/\s+/g, '')).filter(c => !/[0-9０-９一二三四五六年組小中高]/.test(c));
+  return n.length ? n.slice(-2) : ['書'];
+}
+// a canvas of the sheet's size: black, with the seal in white (the engine reads the red channel)
+function sealMask(W, H, k) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), sc = W / k.w, b = sealBox(k), s = b.s * sc, x0 = b.cx * sc - s / 2, y0 = b.cy * sc - s / 2;
+  const chars = sealChars(), haku = S.seal.style !== 'shu', fam = `"${GFONTS.kaisho.family}","Hiragino Mincho ProN","Yu Mincho",serif`;
+  let seed = 0; for (const ch of chars.join('') + S.seal.style) seed = (seed * 31 + ch.codePointAt(0)) | 0;
+  const rnd = mulberryApp(seed);
+  const rr = (w, h, r) => { x.beginPath(); x.moveTo(x0 + r, y0); x.arcTo(x0 + w, y0, x0 + w, y0 + h, r); x.arcTo(x0 + w, y0 + h, x0, y0 + h, r); x.arcTo(x0, y0 + h, x0, y0, r); x.arcTo(x0, y0, x0 + w, y0, r); x.closePath(); };
+  x.fillStyle = '#fff'; x.strokeStyle = '#fff';
+  if (haku) { rr(s, s, s * 0.05); x.fill(); }
+  else { const lw = s * 0.075; x.lineWidth = lw; x.save(); x.translate(lw / 2, lw / 2); rr(s - lw, s - lw, s * 0.05); x.stroke(); x.restore(); }
+  // characters: right column first, top to bottom (as seals are read)
+  const n = chars.length, cols = n <= 2 ? 1 : 2, per = Math.ceil(n / cols), m = s * (haku ? 0.12 : 0.15);
+  const cw = (s - m * 2) / cols, chh = (s - m * 2) / per;
+  x.save(); x.globalCompositeOperation = haku ? 'destination-out' : 'source-over';
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  chars.forEach((ch, i) => {
+    const col = Math.floor(i / per), row = i % per, cx = x0 + s - m - cw * (col + 0.5), cy = y0 + m + chh * (row + 0.5);
+    // seal characters are cut to fill their cell: stretch the glyph's ink box to it
+    const fs = 100; x.font = `400 ${fs}px ${fam}`; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+    const mt = x.measureText(ch), num = (v, f) => Number.isFinite(v) ? v : f; // 0 is a real value here
+    const l = num(mt.actualBoundingBoxLeft, fs * 0.45), r = num(mt.actualBoundingBoxRight, fs * 0.45);
+    const a = num(mt.actualBoundingBoxAscent, fs * 0.8), d = num(mt.actualBoundingBoxDescent, fs * 0.1), gw = Math.max(1, l + r), gh = Math.max(1, a + d);
+    const kx = cw * 0.9 / gw, ky = chh * 0.86 / gh;
+    x.save(); x.translate(cx, cy); x.scale(kx, ky); x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+    x.lineWidth = fs * (haku ? 0.05 : 0.07); x.fillText(ch, (l - r) / 2, (a - d) / 2); x.strokeText(ch, (l - r) / 2, (a - d) / 2);
+    x.restore();
+  });
+  x.restore();
+  // paste that didn't take: small specks and nicks along the edges
+  x.save(); x.globalCompositeOperation = 'destination-out'; x.fillStyle = '#000';
+  for (let i = 0; i < 90; i++) { const r = s * (0.004 + rnd() * rnd() * 0.02); x.beginPath(); x.arc(x0 + rnd() * s, y0 + rnd() * s, r, 0, 7); x.globalAlpha = 0.35 + rnd() * 0.65; x.fill(); }
+  for (let i = 0; i < 26; i++) {
+    const t = rnd() * s, side = (rnd() * 4) | 0, r = s * (0.006 + rnd() * 0.016);
+    const px = side === 0 ? x0 + t : side === 1 ? x0 + s : side === 2 ? x0 + t : x0, py = side === 0 ? y0 : side === 1 ? y0 + t : side === 2 ? y0 + s : y0 + t;
+    x.globalAlpha = 1; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+  }
+  x.restore();
+  x.globalCompositeOperation = 'destination-over'; x.globalAlpha = 1; x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  return c;
+}
+function mulberryApp(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+async function sealFontReady() {
+  if (!S.seal.on) return;
+  ensureFont('kaisho');
+  try { await fontCss.kaisho; await Promise.race([document.fonts.load(`400 64px "${GFONTS.kaisho.family}"`, sealChars().join('')), new Promise(r => setTimeout(r, 4000))]); } catch (e) {}
+}
 let guideTicket = 0;
 async function drawGuide() {
   if (!eng || !eng.kind) return;
@@ -273,6 +333,7 @@ async function drawGuide() {
       await Promise.race([document.fonts.load(`400 64px "${fam0}"`, text.concat(name).join('') || '永'), new Promise(r => setTimeout(r, 4000))]);
     } catch (e) { /* fallback face */ }
   }
+  await sealFontReady();
   if (ticket !== guideTicket || !eng.kind) return;
   const k = eng.kind, GW = eng.GW, GH = eng.GH, sc = GW / k.w;
   const cv = drawGuide.cv || (drawGuide.cv = document.createElement('canvas'));
@@ -326,9 +387,10 @@ async function drawGuide() {
       glyph(ch, cxm, cym, fs);
     }));
     if (hasName) {
-      const ny0 = k.h * (k.id === 'kakizome' ? 0.6 : 0.5), avail = bot - ny0;
+      const nb = S.seal.on ? (sealBox(k).cy - sealBox(k).s * 0.75) : bot; // leave room for the seal under the name
+      const ny0 = k.h * (k.id === 'kakizome' ? 0.6 : 0.5), avail = nb - ny0;
       const ns = Math.min(k.w * 0.1, avail / name.length * 0.95, fs / zoom * 0.42);
-      const nx = k.w * 0.12, start = bot - ns * name.length;
+      const nx = k.w * 0.12, start = nb - ns * name.length;
       name.forEach((ch, i) => glyph(ch, nx, start + ns * (i + 0.5), ns));
     }
     if (g.grid) {
@@ -344,6 +406,7 @@ async function drawGuide() {
     }
   }
   eng.setGuide(cv);
+  eng.setSeal(S.seal.on ? sealMask(eng.W, eng.H, k) : null);
   needDraw = true; kick();
   paintPreview();
   paintFontList();
@@ -731,6 +794,12 @@ $('gText').addEventListener('input', (e) => {
   if (v.includes('\n') && S.guide.wrap !== 'manual') { S.guide.wrap = 'manual'; wrapPaint(); }
   S.guide.text = v; save(); chipsPaint(); guideSoon(); });
 $('gName').addEventListener('input', (e) => { S.guide.name = e.target.value; save(); guideSoon(); });
+const paintSealRows = () => { $('sealTextRow').hidden = $('sealStyleRow').hidden = !S.seal.on; };
+toggle('sealOn', () => S.seal.on, v => { S.seal.on = v; save(); paintSealRows(); guideSoon(); });
+$('sealText').value = S.seal.text;
+$('sealText').addEventListener('input', (e) => { S.seal.text = e.target.value; save(); guideSoon(); });
+segment('sealStyle', [['haku', '白文'], ['shu', '朱文']], () => S.seal.style, v => { S.seal.style = v; save(); guideSoon(); });
+paintSealRows();
 // one-line fields close the keyboard on Enter; the お手本 textarea keeps Enter for line breaks.
 // Skip while the IME is composing (the Enter that confirms 変換 must not count).
 document.querySelectorAll('input.field').forEach(f => f.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) e.target.blur(); }));
@@ -895,18 +964,33 @@ $('saveGo').addEventListener('click', async () => {
 let shareUrl = '', shareId = '', shareOgUrl = '', shareBlobs = null;
 const SHARE_DAYS = 90; // must match the server's SHARE_DAYS (and the R2 lifecycle rule on s/)
 document.querySelectorAll('.keepDays').forEach(e => { e.textContent = SHARE_DAYS; });
+// the part of the sheet that has ink (or the seal) on it, with a margin; the whole sheet if it's nearly full
+function inkBox(work) {
+  const W = work.width, H = work.height, d = work.getContext('2d').getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1, st = Math.max(1, Math.round(Math.min(W, H) / 400));
+  // paper brightness from the corners' neighbourhood
+  const lum = (i) => d[i] * 0.3 + d[i + 1] * 0.55 + d[i + 2] * 0.15, ref = lum(((H >> 3) * W + (W >> 3)) * 4);
+  for (let y = 0; y < H; y += st) for (let x = 0; x < W; x += st) {
+    const i = (y * W + x) * 4, r = d[i], g = d[i + 1];
+    if (lum(i) < ref - 40 || r - g > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) return { x: 0, y: 0, w: W, h: H };
+  const m = Math.max(x1 - x0, y1 - y0) * 0.12 + Math.min(W, H) * 0.03;
+  x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(W, x1 + m); y1 = Math.min(H, y1 + m);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
 function ogCanvas(work) {
-  // 1200×630 card: the paper centred on a desk tone, small site name in the corner
+  // 1200×630 card: the written part of the paper, as large as it fits, on a desk tone; site name small
   const W = 1200, H = 630, c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
   x.fillStyle = '#e8e3d8'; x.fillRect(0, 0, W, H);
-  const pad = 36, s = Math.min((H - 2 * pad) / work.height, (W - 2 * pad - 200) / work.width);
-  const w = work.width * s, h = work.height * s, ox = (W - w) / 2, oy = (H - h) / 2;
+  const b = inkBox(work), pad = 30, s = Math.min((H - 2 * pad) / b.h, (W - 2 * pad - 140) / b.w);
+  const w = b.w * s, h = b.h * s, ox = (W - w) / 2, oy = (H - h) / 2;
   x.save(); x.shadowColor = 'rgba(60,45,25,.28)'; x.shadowBlur = 24; x.shadowOffsetY = 6;
   x.fillStyle = '#fff'; x.fillRect(ox, oy, w, h); x.restore();
-  x.imageSmoothingQuality = 'high'; x.drawImage(work, ox, oy, w, h);
-  x.fillStyle = 'rgba(70,60,45,.75)'; x.font = '700 30px "LINE Seed JP",sans-serif'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
-  x.fillText('Web書道', W - 40, H - 36);
+  x.imageSmoothingQuality = 'high'; x.drawImage(work, b.x, b.y, b.w, b.h, ox, oy, w, h);
+  x.fillStyle = 'rgba(70,60,45,.75)'; x.font = '700 28px "LINE Seed JP",sans-serif'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
+  x.fillText('Web書道', W - 34, H - 30);
   return c;
 }
 const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
@@ -980,6 +1064,9 @@ async function openShare() {
   showSheet('shareSheet');
   const mk = $('shareMake'), note = $('shareNote');
   $('shareGo').hidden = $('shareCopy').hidden = $('shareDel').hidden = true; $('shareConsent').hidden = false;
+  vidFile = null; const vb = $('shareVid'); vb.disabled = false; vb.textContent = '書き順の動画を送る';
+  $('vidNote').textContent = '動画はこの端末の中でつくり、Instagram・X・LINEなどへ直接渡します。サーバーには送りません。';
+  $('vidBox').hidden = !(canMP4 && navigator.canShare && tlHasStrokes());
   mk.hidden = false; mk.disabled = true; shareUrl = ''; shareBlobs = null;
   note.textContent = '共有用の画像をつくっています…';
   await new Promise(r => setTimeout(r, 30));
@@ -1020,6 +1107,29 @@ $('shareMake').addEventListener('click', async () => {
     note.textContent = e.message === 'rate_limited' ? '短い時間に共有しすぎています。少し待ってからお試しください。' : 'リンクをつくれませんでした。通信を確かめて、もう一度お試しください。';
     mk.disabled = false;
   }
+});
+// 書き順の動画: made here, handed straight to the OS share sheet (two taps on iPhone: making it takes
+// longer than the browser lets a tap count as "the user asked to share")
+let vidFile = null;
+$('shareVid').addEventListener('click', async () => {
+  const b = $('shareVid'), note = $('vidNote');
+  if (vidFile) {
+    try { await navigator.share({ files: [vidFile], text: '#Web書道 で書き初め' }); } catch (e) { /* cancelled */ }
+    return;
+  }
+  b.disabled = true;
+  try {
+    const out = await makeTimelapse('mp4', (p) => { b.textContent = `動画をつくっています… ${Math.round(p * 100)}%`; });
+    if (!out) throw new Error('none');
+    const f = new File([out], `web-shodo-${fileStamp()}.${extOf(out)}`, { type: out.type });
+    if (!(navigator.canShare && navigator.canShare({ files: [f] }))) {
+      b.textContent = '書き順の動画を送る'; note.textContent = 'この端末では動画を直接送れません。⋯メニューの「画像を保存」でMP4を選ぶと保存できます。';
+      return;
+    }
+    vidFile = f; b.textContent = '動画を送る'; note.textContent = `動画ができました（${fmtSize(out.size)}）。もう一度押すと、送り先を選べます。`;
+  } catch (e) {
+    b.textContent = '書き順の動画を送る'; note.textContent = '動画をつくれませんでした。';
+  } finally { b.disabled = false; }
 });
 $('shareDel').addEventListener('click', async () => {
   if (!shareId || !(await confirmBox('リンクを削除しますか？', 'このリンクを開いても、作品は表示されなくなります。元に戻せません。', '削除'))) return;
