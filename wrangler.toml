@@ -16,6 +16,15 @@ binding = "ASSETS"
 binding = "SHODO"
 bucket_name = "web-shodo"
 
+# Shared works: their own bucket, public through R2's custom domain (no Worker run per image view).
+# Keep fonts/ and reports/ out of it. Lifecycle rule on this bucket: delete after 90 days.
+[[r2_buckets]]
+binding = "SHARE"
+bucket_name = "web-shodo-share"
+
+[vars]
+SHARE_ORIGIN = "https://hanshi.yuya.im"
+
 # Optional: set to your custom domain so share links always use it
 # [vars]
 # PUBLIC_ORIGIN = "https://shodo.example.com"

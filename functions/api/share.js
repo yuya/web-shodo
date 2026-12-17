@@ -4,6 +4,7 @@
 import { expiresAt } from '../_retention.js';
 import { limited } from '../_limit.js';
 import { sha256hex } from '../_admin.js';
+import { shareBucket } from '../_store.js';
 
 const LIMITS = { og: 1.5 * 1024 * 1024, img: 6 * 1024 * 1024 };
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -21,7 +22,8 @@ const isWebp = (u8) => u8.length > 12 && String.fromCharCode(...u8.subarray(0, 4
 const bad = (error, status = 400) => Response.json({ error }, { status, headers: { 'cache-control': 'no-store' } });
 
 export async function onRequestPost({ request, env }) {
-  if (!env.SHODO) return bad('storage_not_configured', 503);
+  const bucket = shareBucket(env);
+  if (!bucket) return bad('storage_not_configured', 503);
 
   const len = Number(request.headers.get('content-length') || 0);
   if (len > LIMITS.og + LIMITS.img + 64 * 1024) return bad('too_large', 413);
@@ -51,12 +53,13 @@ export async function onRequestPost({ request, env }) {
   // the delete key goes back to the sharer's browser only; R2 keeps just its hash
   const delKey = newId(22);
   const meta = { created: new Date().toISOString(), del: await sha256hex(delKey) };
-  const put = (name, f) => env.SHODO.put(`s/${id}/${name}.${f.type}`, f.buf, {
+  const put = (name, f) => bucket.put(`s/${id}/${name}.${f.type}`, f.buf, {
     httpMetadata: { contentType: f.type === 'webp' ? 'image/webp' : 'image/jpeg', cacheControl: 'public, max-age=3600' },
     customMetadata: meta,
   });
   await Promise.all([put('og', files.og), put('img', files.img)]);
 
   const base = env.PUBLIC_ORIGIN || new URL(request.url).origin;
-  return Response.json({ id, delKey, url: `${base}/s/${id}`, expires: expiresAt(env, new Date()).toISOString() }, { headers: { 'cache-control': 'no-store' } });
+  const og = env.SHARE && env.SHARE_ORIGIN ? `${env.SHARE_ORIGIN.replace(/\/$/, '')}/s/${id}/og.jpg` : `${base}/i/${id}/og.jpg`;
+  return Response.json({ id, delKey, og, url: `${base}/s/${id}`, expires: expiresAt(env, new Date()).toISOString() }, { headers: { 'cache-control': 'no-store' } });
 }

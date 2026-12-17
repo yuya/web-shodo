@@ -2,22 +2,26 @@
 // og:image here; people see the work and a button to write their own.
 
 import { expired, expiresAt, shareDays } from '../_retention.js';
+import { findShare } from '../_store.js';
 
 const ID = /^[A-Za-z0-9]{10}$/;
 
 export async function onRequestGet({ params, env, request }) {
   const { id } = params;
-  if (!env.SHODO || !ID.test(id)) return notFound();
-  const head = await env.SHODO.head(`s/${id}/og.jpg`);
-  if (!head) return notFound();
+  if (!ID.test(id)) return notFound();
+  const found = await findShare(env, id);
+  if (!found) return notFound();
+  const { head, bucket, publicBase } = found;
   if (expired(env, head.uploaded)) return notFound(`公開期間（${shareDays(env)}日）が過ぎたため、この作品は表示できません。`);
   const until = new Date(expiresAt(env, head.uploaded).getTime() + 9 * 3600e3), untilJa = `${until.getUTCFullYear()}年${until.getUTCMonth() + 1}月${until.getUTCDate()}日`; // JST
 
   const origin = env.PUBLIC_ORIGIN || new URL(request.url).origin;
   const page = `${origin}/s/${id}`;
-  const og = `${origin}/i/${id}/og.jpg`;
-  const webp = await env.SHODO.head(`s/${id}/img.webp`);
-  const img = `${origin}/i/${id}/img.${webp ? 'webp' : 'jpg'}`;
+  // images straight from the public bucket when there is one (no Worker run per view), else via /i/
+  const ib = publicBase ? `${publicBase}/s/${id}` : `${origin}/i/${id}`;
+  const og = `${ib}/og.jpg`;
+  const webp = await bucket.head(`s/${id}/img.webp`);
+  const img = `${ib}/img.${webp ? 'webp' : 'jpg'}`;
   const title = 'Web書道 — 書き初め';
   const desc = '指やペンで、本物の墨のようににじむ書き初め。あなたも一筆どうぞ。';
 

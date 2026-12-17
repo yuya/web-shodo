@@ -1042,7 +1042,7 @@ function paintShares() {
   const ul = $('sharesList'), a = myShares().slice().reverse();
   if (!a.length) { ul.innerHTML = '<li><span class="m">まだありません</span></li>'; return; }
   const origin = (u) => { try { return new URL(u).origin; } catch (e) { return ''; } };
-  ul.innerHTML = a.map(x => `<li data-id="${x.id}"><img src="${origin(x.url)}/i/${x.id}/og.jpg" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+  ul.innerHTML = a.map(x => `<li data-id="${x.id}"><img src="${x.og || origin(x.url) + '/i/' + x.id + '/og.jpg'}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
     <span class="m">${mdJa(new Date(x.at))}に共有<small>${x.exp ? mdJa(new Date(x.exp)) + 'まで表示' : ''}</small></span>
     <button data-a="copy">コピー</button><button class="dan" data-a="del">削除</button></li>`).join('');
 }
@@ -1095,7 +1095,7 @@ $('shareMake').addEventListener('click', async () => {
     const j = await res.json().catch(() => ({}));
     if (!res.ok || !j.url) throw new Error(j.error || 'upload');
     shareUrl = j.url; shareId = j.id;
-    if (j.delKey) { const a = myShares(); a.push({ id: j.id, url: j.url, key: j.delKey, at: new Date().toISOString(), exp: j.expires }); setShares(a); }
+    if (j.delKey) { const a = myShares(); a.push({ id: j.id, url: j.url, og: j.og, key: j.delKey, at: new Date().toISOString(), exp: j.expires }); setShares(a); }
     const exp = j.expires ? new Date(j.expires) : new Date(Date.now() + SHARE_DAYS * 864e5);
     note.textContent = `リンクができました。${exp.getMonth() + 1}月${exp.getDate()}日まで表示されます。`;
     mk.hidden = true; $('shareConsent').hidden = true;

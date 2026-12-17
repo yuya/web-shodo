@@ -1,15 +1,17 @@
 // GET /i/<id>/og.jpg | /i/<id>/img.jpg | /i/<id>/img.webp  — images straight from R2.
 
 import { expired } from '../../_retention.js';
+import { findShare } from '../../_store.js';
 
 const ID = /^[A-Za-z0-9]{10}$/;
 const FILES = new Set(['og.jpg', 'img.jpg', 'img.webp']);
 
 export async function onRequestGet({ params, env }) {
   const { id, file } = params;
-  if (!env.SHODO || !ID.test(id) || !FILES.has(file)) return new Response('Not found', { status: 404 });
+  if (!ID.test(id) || !FILES.has(file)) return new Response('Not found', { status: 404 });
 
-  const obj = await env.SHODO.get(`s/${id}/${file}`);
+  const found = await findShare(env, id);
+  const obj = found ? await found.bucket.get(`s/${id}/${file}`) : null;
   if (!obj || expired(env, obj.uploaded)) return new Response('Not found', { status: 404 });
 
   const headers = new Headers();

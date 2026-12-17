@@ -79,3 +79,11 @@ npm run dev      # http://localhost:8787 （R2 はローカルで模擬されま
 - 作品ページは `noindex`。下の「この作品を報告する」と `/report.html`（お問い合わせ）は R2 の `reports/` に保存され、`/admin.html` で読んで作品を削除できます。
 - 回数制限は `wrangler.toml` の `[[ratelimits]]`（Workers Rate Limiting、無料プランで可）。
 - アクセス解析：Cloudflare ダッシュボード → Web Analytics → サイトを追加（web-shodo.yuya.im、自動設定）。Cookie は使いません。「このサイトについて」に記載済み。
+
+## 共有画像の配信（hanshi.yuya.im）
+
+新しく共有した作品は、専用バケット `web-shodo-share`（binding `SHARE`）に保存し、R2 のカスタムドメイン `https://hanshi.yuya.im`（`SHARE_ORIGIN`）から直接配信します。画像の表示では Worker が動かないので、リクエスト数を節約できます。
+
+- このバケットには `fonts/` や `reports/` を置かないでください（公開されます）。
+- このバケットのライフサイクルルール：プレフィックスなし・90日で削除。
+- 切り替え前に共有した作品は、これまでどおり `web-shodo` の `s/` から `/i/` 経由で配信します。
