@@ -72,7 +72,11 @@ if (!(S.bstep >= 1 && S.bstep <= STEPS)) S.bstep = ({ fine: 2, mid: 6, big: 9, h
 S.bstep = Math.round(S.bstep);
 // v1 → v2: the size scale moved down one step (step 8 is now what 9 was), and 払い補助 became the default
 if (!S.feel || typeof S.feel !== 'object') S.feel = Object.assign({}, DEF.feel);
+// 手触り調整 is a developer tool: shown only with ?debug-mode (or ?debug) in the URL.
+// Without it everyone writes with the standard feel, whatever was tuned before.
+const DEBUG = /(?:^|[?&])debug(?:-mode)?(?:=(?!0|false)|&|$)/.test(location.search);
 for (const k of ['thick', 'fast', 'min', 'press', 'wet']) if (!(S.feel[k] > 0)) S.feel[k] = FEELS.std[k];
+if (!DEBUG) Object.assign(S.feel, FEELS.std, { preset: 'std', hud: false });
 if ((S.v || 1) < 2) { S.bstep = clamp(S.bstep - 1, 1, STEPS); S.harai = true; S.v = 2; }
 if (!GFONTS[S.guide.font]) S.guide.font = 'kaisho';
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
@@ -725,6 +729,7 @@ const FEEL_KEYS = [['fThick', 'thick', v => `${v} mm/秒`], ['fFast', 'fast', v 
 const feelPaints = [];
 const paintFeelValues = () => FEEL_KEYS.forEach(([id, k, f]) => { $(id + 'V').textContent = f(S.feel[k]); });
 FEEL_KEYS.forEach(([id, k]) => feelPaints.push(slider(id, () => S.feel[k], v => { S.feel[k] = v; S.feel.preset = 'custom'; $('fPreset').value = 'custom'; paintFeelValues(); save(); })));
+$('devFeel').hidden = !DEBUG;
 $('fPreset').value = S.feel.preset;
 $('fPreset').addEventListener('change', (e) => {
   const v = e.target.value; S.feel.preset = v;

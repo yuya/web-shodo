@@ -49,7 +49,7 @@ export async function onRequestGet({ params, env, request }) {
 @media (prefers-color-scheme:dark){:root{--bg:#000;--label:#fff;--label-2:rgba(235,235,245,.6);--accent:#c8422c}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;background:var(--bg);color:var(--label);display:flex;flex-direction:column;align-items:center;padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
-h1{font-weight:700;font-size:22px;margin:4px 0 16px;align-self:stretch;max-width:560px;margin-inline:auto}
+h1{font-weight:700;font-size:22px;margin:4px auto 16px;width:100%;max-width:560px;white-space:nowrap}
 img{display:block;width:100%;max-width:560px;height:auto;max-height:72dvh;object-fit:contain;box-shadow:0 6px 24px rgba(0,0,0,.18);background:#f6f3ec}
 a{display:flex;align-items:center;justify-content:center;width:100%;max-width:560px;min-height:50px;margin-top:20px;border-radius:14px;background:var(--accent);color:#fff;font-weight:700;font-size:17px;text-decoration:none}
 p{color:var(--label-2);font-size:13px;margin:12px 0 0}
@@ -59,7 +59,7 @@ p{color:var(--label-2);font-size:13px;margin:12px 0 0}
 <h1>Web書道</h1>
 <img src="${img}" alt="Web書道で書いた作品">
 <a href="/">自分も書いてみる</a>
-<p>指やペンで書ける書き初め ・ この作品は${untilJa}ごろまで表示されます</p>
+<p>指やペンで書ける書き初め<br>この作品は${untilJa}ごろまで表示されます</p>
 </body>
 </html>`;
   return new Response(html, {
