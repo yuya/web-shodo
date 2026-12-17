@@ -20,7 +20,7 @@ class Brush {
   constructor(eng, c, x, y, t, pr, area) {
     this.e = eng; this.c = c;
     this.pts = [{ x, y, t, p: pr }];
-    this.press = 0.35; this.lean = 1; this.anc = [x, y]; this.hold = 0; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
+    this.press = 0.35; this.lean = 1; this.rampFrom = null; this.ramp = 0; this.anc = [x, y]; this.hold = 0; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
     this.k = 0; this.tProc = t; this.t0 = t;
     this.pos = [x, y]; this.p = 0; this.v = 0; this.vmm = 0; this.L = c.load0 ?? 1; this.arc = 0; this.still = 0;
     this.rPrev = c.R * c.tip; this.dPrev = 0; this.dir = [0.8, 0.6]; this.angPrev = null;
@@ -71,6 +71,12 @@ class Brush {
         const cos = (ax * bx + ay * by) / (la * lb), sp = lb / T / c.simPerCss;
         if (cos < 0.35 && sp > 1100 && c.rand() < 0.6) this._splatter(ax / la, ay / la, sp * 0.8, P1.x, P1.y, 0.5);
       }
+    }
+    // 転折: a sharp turn (the shoulder of 口・月) is made by pressing the leaning brush at the corner,
+    // which squares it off instead of rounding it
+    if (i > 0) {
+      const ax = P1.x - P0.x, ay = P1.y - P0.y, bx = P2.x - P1.x, by = P2.y - P1.y, la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+      if (la > 1 && lb > 1 && (ax * bx + ay * by) / (la * lb) < 0.5 && this.vmm < (c.feel ? c.feel.fast : 250) * 0.6) this._foot(P1.x, P1.y, 0.85);
     }
     for (let j = 1; j <= n; j++) {
       const q = j === n ? P2 : crPoint(P0, P1, P2, P3, j / n);
@@ -126,11 +132,23 @@ class Brush {
     const r0 = c.R * (c.tip * Math.min(1, this.p * 5) + (1 - c.tip) * Math.pow(this.p, 1.15)) * pressK;
     // resting (or barely moving): the footprint is a stadium along the slant; moving: the usual round sweep
     const resting = len < 0.12 * r0 && (this.arc < c.R * 1.5 || this.hold > 0.25), la = resting ? leanMax * this.lean : 0;
-    const r = r0 * (1 - 0.24 * la), lh = r0 * 0.62 * la;
+    // resting: a long, narrow slanted footprint (about as wide across the stroke as the stroke itself,
+    // so no knob sticks out); leaving it, the round body grows back over ~0.7 radius of travel, which
+    // keeps the slanted cut of the start instead of capping it with a circle
+    let r, lh;
+    if (la > 0) { r = r0 * (1 - 0.55 * la); lh = r0 * 0.9 * la; this.rampFrom = r; this.ramp = 0; }
+    else {
+      lh = 0; r = r0;
+      if (this.rampFrom != null) {
+        this.ramp += len; const k = Math.min(1, this.ramp / (0.7 * r0));
+        r = this.rampFrom + (r0 - this.rampFrom) * k * k * (3 - 2 * k);
+        if (k >= 1) this.rampFrom = null;
+      }
+    }
     const dry = clamp(c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.4, 0.02, this.L)) + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
     // a brush resting in one place keeps feeding ink into the paper; F.wet sets how fast that pool grows
     // …but the pool stops spreading after a moment, so a long 溜め doesn't grow into a round puddle
-    const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p) * (F.wet + (1 - F.wet) * smooth(0, F.thick, this.vmm)) / (1 + 1.2 * Math.max(0, this.still - 0.3));
+    const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p) * (F.wet + (1 - F.wet) * smooth(0, F.thick, this.vmm)) / (1 + 2.6 * this.still);
     const mm2 = (2 * r * len + Math.PI * r * r * dt * 2.2) / (c.ppm * c.ppm);
     this.L = Math.max(0, this.L - mm2 * (0.35 + 0.65 * flow / c.flow) / c.cap);
     if (this.n >= 1024) this._flush();
@@ -143,6 +161,18 @@ class Brush {
     b[o + 12] = this.arc; b[o + 13] = len; b[o + 14] = this.p; b[o + 15] = this.still;
     this.n++;
     this.rPrev = r; this.dPrev = dry; this.angPrev = ang; this.arc += len; this.pos[0] = x1; this.pos[1] = y1; this.tProc += dt * 1000;
+  }
+  // one slanted footprint at (x, y): the leaning brush pressed in place (strength k ≤ 1)
+  _foot(x, y, k) {
+    const c = this.c, r0 = Math.max(this.rPrev, c.R * 0.3);
+    const r = r0 * (1 - 0.55 * k), lh = r0 * 0.9 * k, lx = LEAN[0] * lh, ly = LEAN[1] * lh;
+    if (this.n >= 1024) this._flush();
+    const o = this.n * 16, b = this.buf, a = Math.atan2(this.dir[1], this.dir[0]);
+    b[o] = x - lx; b[o + 1] = y - ly; b[o + 2] = x + lx; b[o + 3] = y + ly;
+    b[o + 4] = r; b[o + 5] = r; b[o + 6] = 0.03; b[o + 7] = c.flow * 0.25;
+    b[o + 8] = this.dPrev; b[o + 9] = this.dPrev; b[o + 10] = a; b[o + 11] = a;
+    b[o + 12] = this.arc; b[o + 13] = 0; b[o + 14] = this.p; b[o + 15] = this.still;
+    this.n++;
   }
   _flush() {
     if (this.n) { this.e.stamp(this.buf, this.n); this.n = 0; }
