@@ -28,7 +28,7 @@ export const SERVER_FONTS = {
 };
 
 const parsed = new Map(); // isolate-level cache: id -> Promise<Font|null>
-export const lastError = {}; // id -> why the font couldn't be read (shown by /api/glyphs)
+export const lastError = {}; // id -> why the font couldn't be read (shown by /api/glyph)
 export function forget(id) { parsed.delete(id); delete lastError[id]; } // after a new upload
 
 export function loadFont(env, id) {

@@ -45,7 +45,7 @@ const GFONTS = {
   kaisho: { label: '楷書', family: 'Yuji Syuku', pkg: 'yuji-syuku@5.3.2' },
   gyosho: { label: '行書', family: 'Yuji Mai', pkg: 'yuji-mai@5.3.2' },
   kofu: { label: '古風', family: 'Yuji Boku', pkg: 'yuji-boku@5.3.2' },
-  // licensed for images only: outlines come from our own server (/api/glyphs), the font file never ships
+  // licensed for images only: outlines come from our own server (/api/glyph, one PNG per character), the font file never ships
   tamanegi: { label: '玉ねぎ激', server: 'tamanegi-geki' },
   ounen: { label: '桜鯰', server: 'ounen' },
 };
@@ -224,22 +224,38 @@ function ensureFont(key) {
   });
   return f;
 }
-const glyphCache = {};
-async function serverGlyphs(id, chars) {
-  const c = glyphCache[id] || (glyphCache[id] = {});
-  const need = [...new Set(chars)].filter(ch => !(ch in c));
-  if (need.length) {
-    try {
-      const r = await fetch(`api/glyphs?f=${encodeURIComponent(id)}&t=${encodeURIComponent(need.join(''))}`);
-      const j = r.ok ? await r.json() : null;
-      need.forEach(ch => { c[ch] = j && j.glyphs ? (j.glyphs[ch] || null) : undefined; if (c[ch] === undefined) delete c[ch]; });
-      if (j && j.glyphs) need.forEach(ch => { if (!(ch in c)) c[ch] = null; });
-    } catch (e) { /* offline: fall back to 楷書 */ }
+// server fonts come as one small picture per character (/api/glyph), never as outlines
+const glyphImgs = new Map();
+function glyphImg(id, ch, em) {
+  const s = em <= 128 ? 128 : em <= 256 ? 256 : 512, key = `${id}|${ch}|${s}`;
+  let p = glyphImgs.get(key);
+  if (!p) {
+    p = new Promise((res) => {
+      const im = new Image();
+      im.onload = () => { im.em = s; res(im); };
+      im.onerror = () => { glyphImgs.delete(key); res(null); }; // missing glyph or offline: 楷書 instead
+      im.src = `api/glyph?f=${encodeURIComponent(id)}&c=${encodeURIComponent(ch)}&s=${s}`;
+    });
+    glyphImgs.set(key, p);
+  }
+  return p;
+}
+async function serverGlyphs(id, chars, em) {
+  const out = {};
+  await Promise.all([...new Set(chars)].map(async (ch) => { const im = await glyphImg(id, ch, em); if (im) out[ch] = im; }));
+  return out;
+}
+// tint a black-on-transparent glyph picture into the red channel the guide canvas uses
+const tinted = new WeakMap();
+function redGlyph(im) {
+  let c = tinted.get(im);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const x = c.getContext('2d'); x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#f00'; x.fillRect(0, 0, c.width, c.height);
+    tinted.set(im, c);
   }
   return c;
 }
-const pathCache = new Map();
-const path2d = (d) => { let p = pathCache.get(d); if (!p) { p = new Path2D(d); pathCache.set(d, p); } return p; };
 let guideTicket = 0;
 async function drawGuide() {
   if (!eng || !eng.kind) return;
@@ -250,7 +266,8 @@ async function drawGuide() {
   let sg = null;
   if (g.show && (text.length || name.length)) {
     try {
-      if (f.server) sg = await serverGlyphs(f.server, text.concat(name));
+      // rough size of one character on the guide canvas: picks the picture size to ask for
+      if (f.server) sg = await serverGlyphs(f.server, text.concat(name), Math.min(512, Math.max(eng.GW, eng.GH) * 0.8 / Math.max(1, Math.ceil(Math.sqrt(text.length)))));
       const fam0 = f.server ? fb.family : f.family;
       await fontCss[f.server ? 'kaisho' : fkey];
       await Promise.race([document.fonts.load(`400 64px "${fam0}"`, text.concat(name).join('') || '永'), new Promise(r => setTimeout(r, 4000))]);
@@ -289,10 +306,11 @@ async function drawGuide() {
     if ('ー〜～－…‥—―'.includes(ch)) x.rotate(Math.PI / 2);
     if ('、。，．'.includes(ch)) x.translate(size * sc * 0.32, -size * sc * 0.3);
     const sv = sg && sg[ch];
-    if (sv) { // server outline (px for a 1000px font, y down): centre its ink box
-      const k2 = size * sc / 1000;
-      x.scale(k2, k2); x.translate(-(sv.x1 + sv.x2) / 2, -(sv.y1 + sv.y2) / 2);
-      x.fill(path2d(sv.d)); x.restore(); return;
+    if (sv) { // server picture: drawn at an em of its bucket size and centred on its ink box
+      const k2 = size * sc / sv.em;
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(redGlyph(sv), -sv.naturalWidth * k2 / 2, -sv.naturalHeight * k2 / 2, sv.naturalWidth * k2, sv.naturalHeight * k2);
+      x.restore(); return;
     }
     x.font = `400 ${size * sc}px ${fam}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
     // centre the actual ink box of the glyph (font em-boxes sit low in the Yuji faces)
@@ -364,11 +382,8 @@ async function paintFontList() {
     const f = GFONTS[key];
     let sample;
     if (f.server) {
-      const gl = await serverGlyphs(f.server, chars);
-      sample = `<svg class="fs" viewBox="0 0 ${chars.length * 1000} 1000" preserveAspectRatio="xMinYMid meet" aria-hidden="true">` + chars.map((c, i) => {
-        const v = gl[c]; if (!v) return '';
-        return `<path transform="translate(${i * 1000 + 500} 500) scale(.9) translate(${-(v.x1 + v.x2) / 2} ${-(v.y1 + v.y2) / 2})" d="${v.d}"/>`;
-      }).join('') + '</svg>';
+      const gl = await serverGlyphs(f.server, chars, 128);
+      sample = `<span class="fs fimg" aria-hidden="true">` + chars.map((c) => gl[c] ? `<img src="${gl[c].src}" alt="">` : '').join('') + '</span>';
     } else {
       ensureFont(key);
       sample = `<span class="fs" style="font-family:'${f.family}',serif" aria-hidden="true">${esc(chars.join(''))}</span>`;
@@ -640,6 +655,7 @@ document.addEventListener('pointerdown', (e) => { if (menuOpen && !e.target.clos
 $('miSave').addEventListener('click', () => { closeMenu(); openSave(); });
 $('miHelp').addEventListener('click', () => { closeMenu(); showSheet('helpSheet'); });
 $('miAbout').addEventListener('click', () => { closeMenu(); showSheet('aboutSheet'); });
+$('miShares').addEventListener('click', () => { closeMenu(); paintShares(); showSheet('sharesSheet'); });
 $('miNew').addEventListener('click', () => { closeMenu(); if (!brush) { eng.clearSheet(); tlClear(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); } });
 
 /* ---------- sheets ---------- */
@@ -876,7 +892,7 @@ $('saveGo').addEventListener('click', async () => {
 });
 
 /* ---------- share (own site only: needs the /api endpoints on Cloudflare) ---------- */
-let shareUrl = '', shareOgUrl = '', shareBlobs = null;
+let shareUrl = '', shareId = '', shareOgUrl = '', shareBlobs = null;
 const SHARE_DAYS = 90; // must match the server's SHARE_DAYS (and the R2 lifecycle rule on s/)
 document.querySelectorAll('.keepDays').forEach(e => { e.textContent = SHARE_DAYS; });
 function ogCanvas(work) {
@@ -919,12 +935,51 @@ async function shareImageBlob(c) {
   } catch (e) { webpEnc = null; }
   return toBlob(c, 'image/jpeg', 0.82);
 }
+/* links this browser made: { id, url, key, at, exp } — the delete key never leaves this device except to delete */
+const SHARES_KEY = 'shodo.shares', DAILY_SHARES = 10;
+function myShares() {
+  let a = [];
+  try { a = JSON.parse(localStorage.getItem(SHARES_KEY) || '[]'); } catch (e) { a = []; }
+  return Array.isArray(a) ? a.filter(x => x && x.id && (!x.exp || Date.parse(x.exp) > Date.now())) : [];
+}
+function setShares(a) { try { localStorage.setItem(SHARES_KEY, JSON.stringify(a.slice(-100))); } catch (e) {} }
+const sharesToday = () => myShares().filter(x => Date.now() - Date.parse(x.at) < 864e5).length;
+async function deleteShare(id) {
+  const it = myShares().find(x => x.id === id); if (!it) return false;
+  try {
+    const r = await fetch('api/share/delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, key: it.key }) });
+    if (!r.ok) return false;
+  } catch (e) { return false; }
+  setShares(myShares().filter(x => x.id !== id));
+  return true;
+}
+const mdJa = (d) => `${d.getMonth() + 1}月${d.getDate()}日`;
+function paintShares() {
+  const ul = $('sharesList'), a = myShares().slice().reverse();
+  if (!a.length) { ul.innerHTML = '<li><span class="m">まだありません</span></li>'; return; }
+  const origin = (u) => { try { return new URL(u).origin; } catch (e) { return ''; } };
+  ul.innerHTML = a.map(x => `<li data-id="${x.id}"><img src="${origin(x.url)}/i/${x.id}/og.jpg" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+    <span class="m">${mdJa(new Date(x.at))}に共有<small>${x.exp ? mdJa(new Date(x.exp)) + 'まで表示' : ''}</small></span>
+    <button data-a="copy">コピー</button><button class="dan" data-a="del">削除</button></li>`).join('');
+}
+$('sharesList').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'), li = e.target.closest('li'); if (!b || !li) return;
+  const it = myShares().find(x => x.id === li.dataset.id); if (!it) return;
+  if (b.dataset.a === 'copy') {
+    try { await navigator.clipboard.writeText(it.url); b.textContent = '済み'; setTimeout(() => { b.textContent = 'コピー'; }, 1500); } catch (er) { $('sharesNote').textContent = it.url; }
+  } else if (await confirmBox('リンクを削除しますか？', 'このリンクを開いても、作品は表示されなくなります。元に戻せません。', '削除')) {
+    b.disabled = true;
+    if (await deleteShare(it.id)) paintShares();
+    else { b.disabled = false; $('sharesNote').textContent = '削除できませんでした。通信を確かめて、もう一度お試しください。'; }
+  }
+});
+
 // opening the sheet only prepares the images on this device; nothing leaves it until 「リンクをつくる」
 async function openShare() {
   if (!eng || brush || !inked) return;
   showSheet('shareSheet');
   const mk = $('shareMake'), note = $('shareNote');
-  $('shareGo').hidden = $('shareCopy').hidden = true; $('shareConsent').hidden = false;
+  $('shareGo').hidden = $('shareCopy').hidden = $('shareDel').hidden = true; $('shareConsent').hidden = false;
   mk.hidden = false; mk.disabled = true; shareUrl = ''; shareBlobs = null;
   note.textContent = '共有用の画像をつくっています…';
   await new Promise(r => setTimeout(r, 30));
@@ -938,6 +993,7 @@ async function openShare() {
   shareOgUrl = URL.createObjectURL(ogB); $('ogImg').src = shareOgUrl;
   needDraw = true; kick();
   shareBlobs = { ogB, imgB };
+  if (sharesToday() >= DAILY_SHARES) { note.textContent = `共有できるのは1日${DAILY_SHARES}件までです。明日またお試しください。`; return; }
   note.textContent = 'リンクを送ると、この画像つきで表示されます。';
   mk.disabled = false;
 }
@@ -951,17 +1007,27 @@ $('shareMake').addEventListener('click', async () => {
     const res = await fetch('api/share', { method: 'POST', body: fd });
     const j = await res.json().catch(() => ({}));
     if (!res.ok || !j.url) throw new Error(j.error || 'upload');
-    shareUrl = j.url;
+    shareUrl = j.url; shareId = j.id;
+    if (j.delKey) { const a = myShares(); a.push({ id: j.id, url: j.url, key: j.delKey, at: new Date().toISOString(), exp: j.expires }); setShares(a); }
     const exp = j.expires ? new Date(j.expires) : new Date(Date.now() + SHARE_DAYS * 864e5);
     note.textContent = `リンクができました。${exp.getMonth() + 1}月${exp.getDate()}日まで表示されます。`;
     mk.hidden = true; $('shareConsent').hidden = true;
     const go = $('shareGo'), cp = $('shareCopy');
     cp.hidden = false; cp.disabled = false; cp.textContent = 'リンクをコピー';
     go.hidden = !navigator.share; go.disabled = false;
+    const del = $('shareDel'); del.hidden = !j.delKey; del.disabled = false;
   } catch (e) {
-    note.textContent = 'リンクをつくれませんでした。通信を確かめて、もう一度お試しください。';
+    note.textContent = e.message === 'rate_limited' ? '短い時間に共有しすぎています。少し待ってからお試しください。' : 'リンクをつくれませんでした。通信を確かめて、もう一度お試しください。';
     mk.disabled = false;
   }
+});
+$('shareDel').addEventListener('click', async () => {
+  if (!shareId || !(await confirmBox('リンクを削除しますか？', 'このリンクを開いても、作品は表示されなくなります。元に戻せません。', '削除'))) return;
+  const b = $('shareDel'); b.disabled = true;
+  if (await deleteShare(shareId)) {
+    shareUrl = ''; $('shareNote').textContent = 'リンクを削除しました。';
+    $('shareGo').hidden = $('shareCopy').hidden = b.hidden = true;
+  } else { b.disabled = false; $('shareNote').textContent = '削除できませんでした。もう一度お試しください。'; }
 });
 $('shareGo').addEventListener('click', async () => {
   if (!shareUrl) return;

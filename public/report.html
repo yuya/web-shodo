@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>報告・お問い合わせ - Web書道</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@5.3.3/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@5.3.3/700.css">
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--label:#000;--label-2:rgba(60,60,67,.73);--sep:rgba(60,60,67,.29);--accent:#c03c26;font-family:"LINE Seed JP",-apple-system,"Hiragino Sans",sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--label:#fff;--label-2:rgba(235,235,245,.6);--sep:rgba(84,84,88,.65);--accent:#c8422c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--label);padding:max(20px,env(safe-area-inset-top)) 16px 32px}
+main{max-width:520px;margin:0 auto}
+h1{font-weight:700;font-size:28px;margin:8px 4px 20px}
+.card{background:var(--card);border-radius:12px;overflow:hidden}
+.row{display:flex;flex-direction:column;gap:8px;padding:12px 16px}
+.row+.row{border-top:.5px solid var(--sep)}
+label{font-size:15px;color:var(--label-2)}
+input,select,textarea{font:400 17px/1.3 inherit;color:var(--label);background:none;border:0;padding:4px 0;min-height:32px;width:100%}
+input[type=file]{font-size:15px}
+button{display:block;width:100%;min-height:50px;margin-top:20px;border:0;border-radius:14px;background:var(--accent);color:#fff;font:700 17px/1 inherit}
+button:disabled{opacity:.45}
+#out{margin:14px 4px;font-size:15px;line-height:1.5;color:var(--label-2);white-space:pre-wrap;word-break:break-all}
+p.note{font-size:13px;color:var(--label-2);margin:10px 4px;line-height:1.5}
+textarea{min-height:120px;resize:vertical;font:400 17px/1.5 inherit}
+.seg{display:flex;flex-wrap:wrap;gap:8px}.seg label{display:flex;align-items:center;gap:6px;color:var(--label);font-size:16px;min-height:32px}.seg input{width:auto;min-height:0}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<h1 id="ttl">お問い合わせ</h1>
+<p class="note" id="lead">Web書道の運営者にメッセージを送ります。返信が必要な場合は連絡先を書いてください。</p>
+<form id="f" class="card">
+  <div class="row" id="rowId" hidden><label for="wid">報告する作品</label><input id="wid" readonly></div>
+  <div class="row" id="rowReason" hidden><label>理由</label><div class="seg" role="radiogroup">
+    <label><input type="radio" name="reason" value="personal" checked>個人情報が写っている</label>
+    <label><input type="radio" name="reason" value="rights">自分や他人の権利を侵している</label>
+    <label><input type="radio" name="reason" value="abuse">誹謗中傷・差別</label>
+    <label><input type="radio" name="reason" value="sexual">わいせつ・暴力的</label>
+    <label><input type="radio" name="reason" value="other">その他</label>
+  </div></div>
+  <div class="row"><label for="txt" id="txtL">内容</label><textarea id="txt" maxlength="2000"></textarea></div>
+  <div class="row"><label for="reply">返信先（任意：メールアドレスなど）</label><input id="reply" maxlength="200" autocomplete="email"></div>
+</form>
+<button id="go">送信する</button>
+<div id="out" role="status"></div>
+<p class="note">送った内容は運営者だけが読みます。IPアドレスなどは保存しません。権利侵害の申し立てで、自分が権利者であることの確認が必要な場合は、返信先に連絡することがあります。</p>
+<p class="note"><a href="/">Web書道に戻る</a></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search), id = (q.get('id') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 10);
+const isReport = id.length === 10;
+if (isReport) {
+  document.title = '作品の報告 - Web書道'; $('ttl').textContent = '作品の報告';
+  $('lead').textContent = 'この作品に問題がある場合はお知らせください。確認して、必要に応じて削除します。';
+  $('rowId').hidden = $('rowReason').hidden = false; $('wid').value = location.origin + '/s/' + id;
+  $('txtL').textContent = '詳しく（任意）';
+}
+$('go').addEventListener('click', async () => {
+  const text = $('txt').value.trim();
+  if (!isReport && !text) { $('out').textContent = '内容を書いてください。'; return; }
+  $('go').disabled = true; $('out').textContent = '送信中…';
+  const reason = (document.querySelector('input[name=reason]:checked') || {}).value;
+  try {
+    const r = await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: isReport ? 'report' : 'contact', id, reason, text, reply: $('reply').value.trim() }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) { $('out').textContent = '送信しました。ありがとうございます。'; $('f').hidden = true; $('go').hidden = true; return; }
+    $('out').textContent = j.error === 'rate_limited' ? '短い時間に送りすぎています。少し待ってからもう一度お試しください。' : '送信できませんでした。時間をおいてお試しください。';
+  } catch (e) { $('out').textContent = '通信に失敗しました。'; }
+  $('go').disabled = false;
+});
+</script>
+</body>
+</html>

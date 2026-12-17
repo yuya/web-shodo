@@ -19,3 +19,20 @@ bucket_name = "web-shodo"
 # Optional: set to your custom domain so share links always use it
 # [vars]
 # PUBLIC_ORIGIN = "https://shodo.example.com"
+
+# Per-visitor rate limits (Workers Rate Limiting binding; works on the Free plan).
+# namespace_id only has to be unique within your Cloudflare account.
+[[ratelimits]]
+name = "GLYPH_LIMIT"      # uncached お手本 glyph pictures
+namespace_id = "7101"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "SHARE_LIMIT"      # creating share links (checked per 60 s; the page also allows ~10 a day per device)
+namespace_id = "7102"
+simple = { limit = 4, period = 60 }
+
+[[ratelimits]]
+name = "REPORT_LIMIT"     # reports / contact messages
+namespace_id = "7103"
+simple = { limit = 3, period = 60 }

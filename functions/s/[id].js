@@ -28,6 +28,7 @@ export async function onRequestGet({ params, env, request }) {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${title}</title>
 <meta name="description" content="${desc}">
+<meta name="robots" content="noindex">
 <link rel="canonical" href="${page}">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Web書道">
@@ -52,19 +53,20 @@ body{margin:0;min-height:100dvh;background:var(--bg);color:var(--label);display:
 h1{font-weight:700;font-size:22px;margin:4px auto 16px;width:100%;max-width:560px;white-space:nowrap}
 img{display:block;width:100%;max-width:560px;height:auto;max-height:72dvh;object-fit:contain;box-shadow:0 6px 24px rgba(0,0,0,.18);background:#f6f3ec}
 a{display:flex;align-items:center;justify-content:center;width:100%;max-width:560px;min-height:50px;margin-top:20px;border-radius:14px;background:var(--accent);color:#fff;font-weight:700;font-size:17px;text-decoration:none}
-p{color:var(--label-2);font-size:13px;margin:12px 0 0}
+p{color:var(--label-2);font-size:13px;margin:12px 0 0;width:100%;max-width:560px;line-height:1.5}
+a.rep{display:inline;background:none;color:var(--label-2);font-weight:400;font-size:13px;min-height:0;margin:0;width:auto;text-decoration:underline}
 </style>
 </head>
 <body>
 <h1>Web書道</h1>
 <img src="${img}" alt="Web書道で書いた作品">
 <a href="/">自分も書いてみる</a>
-<p>指やペンで書ける書き初め<br>この作品は${untilJa}ごろまで表示されます</p>
+<p>指やペンで書ける書き初め<br>この作品は${untilJa}ごろまで表示されます<br><a class="rep" href="/report.html?id=${id}">この作品を報告する</a></p>
 </body>
 </html>`;
   return new Response(html, {
     headers: {
-      'content-type': 'text/html; charset=utf-8',
+      'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex',
       'cache-control': 'public, max-age=300',
       'x-content-type-options': 'nosniff',
     },

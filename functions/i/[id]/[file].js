@@ -16,7 +16,8 @@ export async function onRequestGet({ params, env }) {
   obj.writeHttpMetadata(headers);
   headers.set('etag', obj.httpEtag);
   headers.set('content-type', file.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
-  headers.set('cache-control', 'public, max-age=86400'); // not immutable: it disappears after the retention period
+  headers.set('cache-control', 'public, max-age=3600'); // short: a work can be deleted or expire
+  headers.set('x-robots-tag', 'noindex');
   headers.set('x-content-type-options', 'nosniff');
   return new Response(obj.body, { headers });
 }

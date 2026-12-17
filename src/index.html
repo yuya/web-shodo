@@ -177,7 +177,8 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .fonts button+button{border-top:.5px solid var(--sep)}
 .fonts .fl{flex:none;width:5.5em}
 .fonts .fs{flex:1;min-width:0;font-size:34px;line-height:1;white-space:nowrap;overflow:hidden;height:40px;display:block}
-.fonts svg.fs{fill:currentColor;height:40px;width:auto;max-width:100%;flex:0 1 auto}
+.fonts .fimg{display:flex;align-items:center;gap:2px}.fonts .fimg img{height:34px;width:auto;flex:none}
+@media (prefers-color-scheme:dark){.fonts .fimg img{filter:invert(1)}}
 .fonts button[aria-checked=true]{background:var(--fill-2)}
 .fonts button[aria-checked=true] .fl{font-weight:700;color:var(--accent-text)}
 .sel{font:400 15px/1.2 var(--font);color:var(--accent-text);background:none;border:0;text-align:right;max-width:60%;-webkit-appearance:none;appearance:none;padding:8px 0}
@@ -215,6 +216,15 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 .prev{display:block;width:auto;height:auto;max-width:100%;max-height:min(52dvh,520px);object-fit:contain;margin:4px auto 0;border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.16);-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
 .btn{width:100%;min-height:50px;border:0;border-radius:14px;font:700 17px/1 var(--font)}
 .btn.pri{background:var(--accent);color:#fff}
+.btn.sec.dan{color:var(--danger,#ff3b30)}
+.shares{list-style:none;margin:0;padding:0}
+.shares li{display:flex;align-items:center;gap:12px;padding:10px 16px;min-height:60px}
+.shares li+li{border-top:.5px solid var(--sep)}
+.shares img{width:44px;height:44px;object-fit:cover;border-radius:6px;background:#f6f3ec;flex:none}
+.shares .m{flex:1;min-width:0;font:400 15px/1.35 var(--font)}
+.shares .m small{display:block;color:var(--label-2);font-size:13px}
+.shares button{border:0;background:none;font:400 15px/1 var(--font);color:var(--accent-text);padding:8px 4px;min-height:44px}
+.shares button.dan{color:var(--danger,#ff3b30)}
 .btn.sec{background:var(--fill-2);color:var(--accent-text);margin-top:10px}
 .btn:disabled{opacity:.45}
 .prev.ogprev{aspect-ratio:1200/630;width:100%;object-fit:cover;background:var(--fill-2)}
@@ -235,6 +245,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 <div class="scrim" id="scrim" hidden></div>
 <div class="menu glass" id="menu" role="menu" aria-label="その他" hidden>
   <button class="mi" role="menuitem" id="miSave">画像を保存<svg class="i" viewBox="0 0 24 24"><path d="M12 3.5v11M8 10.5l4 4 4-4"/><path d="M4.5 15v3.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V15"/></svg></button>
+  <button class="mi" role="menuitem" id="miShares">共有したリンク<svg class="i" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
   <button class="mi" role="menuitem" id="miAbout">このサイトについて<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".9" fill="currentColor"/></svg></button>
   <button class="mi" role="menuitem" id="miHelp">書き方のこつ<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2-2.4 3.6"/><circle cx="12" cy="17" r=".9" fill="currentColor"/></svg></button>
   <div class="msep"></div>
@@ -343,11 +354,21 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <p class="foot" id="shareNote" style="text-align:center;margin:12px 8px 14px;-webkit-user-select:text;user-select:text;word-break:break-all"></p>
     <div class="grp consent" id="shareConsent">
       <p>「リンクをつくる」を押すと、上の画像と作品の画像の2枚がサーバー（Cloudflare）に送られ、リンクを知っている人なら誰でも見られるようになります。</p>
-      <p>画像は<b class="keepDays">90</b>日たつと自動で消え、リンクも表示されなくなります。途中で消すことはできません。</p>
+      <p>画像は<b class="keepDays">90</b>日たつと自動で消えます。それより前でも、⋯メニューの「共有したリンク」からいつでも消せます。</p>
     </div>
     <button class="btn pri" id="shareMake">リンクをつくる</button>
     <button class="btn pri" id="shareGo" hidden>共有する</button>
     <button class="btn sec" id="shareCopy" hidden>リンクをコピー</button>
+    <button class="btn sec dan" id="shareDel" hidden>このリンクを削除</button>
+  </div>
+</section>
+
+<section class="sheet" id="sharesSheet" role="dialog" aria-modal="true" aria-labelledby="slT" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="slT">共有したリンク</h2><button class="done" data-close>完了</button></div>
+  <div class="sb">
+    <div class="grp"><ul class="shares" id="sharesList"></ul></div>
+    <p class="foot" id="sharesNote">この端末・このブラウザでつくったリンクだけが並びます。削除すると、リンクを開いても作品は表示されなくなります。</p>
   </div>
 </section>
 
@@ -359,13 +380,22 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <div class="grp"><div class="txt">
       <p>書く・取り消す・保存する（PNG・GIF・MP4）は、すべてこの端末の中だけで行います。書いた作品や書き順がサーバーに送られることはありません。</p>
       <p>書きかけの紙と書き順は、次に開いたときに続きから書けるよう、このブラウザの中に保存しています。</p>
+      <p>書体（フォント）や動画づくりのプログラムを読み込むときは、外部の配信サービス（jsDelivr）やこのサイトのサーバーに接続します。このとき通常のアクセスと同じくIPアドレスなどが相手に届きますが、書いた内容は含まれません。お手本を「玉ねぎ激」「桜鯰」にしたときは、お手本の文字（例：迎春）をこのサイトのサーバーに送り、その文字の画像を受け取ります。</p>
     </div></div>
     <p class="gh">共有したとき</p>
     <div class="grp"><div class="txt">
       <p>共有画面で「リンクをつくる」を押したときだけ、リンク用の画像と作品の画像の2枚をサーバー（Cloudflare R2）に送ります。名前や端末の情報は送りません。画像はできるだけ小さくなるよう、送る前に端末の中でWebP形式に変換します。</p>
       <p>送った画像は、リンクを知っている人なら誰でも見られます。リンクは推測しにくい文字列ですが、公開されたものとしてお考えください。</p>
-      <p>画像は送ってから<b class="keepDays">90</b>日たつと自動で消え、リンクを開いても「見つかりません」と表示されます。SNSに貼ったリンクの画像も、各サービスの保存期間が過ぎると表示されなくなります。期限前に個別に消すことはできません。</p>
-      <p>個人情報や、他人の権利を侵すものは共有しないでください。</p>
+      <p>画像は送ってから<b class="keepDays">90</b>日たつと自動で消え、リンクを開いても「見つかりません」と表示されます。それより前に消したいときは、⋯メニューの「共有したリンク」から削除できます（この端末・このブラウザで共有したものだけ）。SNSに貼ったリンクの画像は、各サービスの保存期間が過ぎると表示されなくなります。</p>
+      <p>1台の端末から共有できるのは1日10件までです。</p>
+      <p>個人情報や、他人の権利を侵すもの（有名な書家の作品をそのまま写したものなど）は共有しないでください。お子さんが使うときは、名前や学校名が写っていないか確かめてから共有してください。</p>
+      <p>問題のある作品は、作品のページ下の「この作品を報告する」から知らせてください。確認して削除します。</p>
+    </div></div>
+    <p class="gh">運営・お問い合わせ</p>
+    <div class="grp"><div class="txt">
+      <p>運営：yuya（<a href="https://web-shodo.yuya.im/" target="_blank" rel="noopener">web-shodo.yuya.im</a>）</p>
+      <p>ご意見・不具合・削除のご依頼は<a href="report.html" target="_blank" rel="noopener">お問い合わせフォーム</a>からどうぞ。</p>
+      <p>書体：楷書・行書・古風は Yuji Syuku / Yuji Mai / Yuji Boku（SIL Open Font License）、玉ねぎ激・桜鯰は各作者の利用規約の範囲で、文字の画像としてのみ使っています。</p>
     </div></div>
     <p class="gh">免責</p>
     <div class="grp"><div class="txt">

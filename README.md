@@ -17,7 +17,7 @@ build.py        src/ を 1 枚の public/index.html にまとめる
 functions/      Cloudflare Pages Functions
   api/health.js   共有ボタンを出すかどうかの確認（worker/index.js から呼ばれる）
   api/share.js    POST: OG 画像と作品画像を R2 に保存してリンクを返す
-  api/glyphs.js   R2 に置いた筆文字フォントから、必要な文字の輪郭だけを返す
+  api/glyph.js    R2 に置いた筆文字フォントから、1文字ずつ画像（PNG）にして返す（輪郭データは出さない・回数制限あり）
   _fonts.js       サーバー側フォントの一覧
   s/[id].js       共有ページ（og:image 入り）
   i/[id]/[file].js  R2 から画像を返す

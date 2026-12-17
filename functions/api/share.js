@@ -2,6 +2,8 @@
 // Stores both in R2 under s/<id>/ and returns the share page URL.
 
 import { expiresAt } from '../_retention.js';
+import { limited } from '../_limit.js';
+import { sha256hex } from '../_admin.js';
 
 const LIMITS = { og: 1.5 * 1024 * 1024, img: 6 * 1024 * 1024 };
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -28,6 +30,8 @@ export async function onRequestPost({ request, env }) {
   const origin = request.headers.get('origin');
   if (origin && origin !== new URL(request.url).origin) return bad('forbidden_origin', 403);
 
+  if (await limited(env.SHARE_LIMIT, request)) return bad('rate_limited', 429);
+
   let form;
   try { form = await request.formData(); } catch { return bad('bad_form'); }
 
@@ -44,13 +48,15 @@ export async function onRequestPost({ request, env }) {
   }
 
   const id = newId();
-  const meta = { created: new Date().toISOString() };
+  // the delete key goes back to the sharer's browser only; R2 keeps just its hash
+  const delKey = newId(22);
+  const meta = { created: new Date().toISOString(), del: await sha256hex(delKey) };
   const put = (name, f) => env.SHODO.put(`s/${id}/${name}.${f.type}`, f.buf, {
-    httpMetadata: { contentType: f.type === 'webp' ? 'image/webp' : 'image/jpeg', cacheControl: 'public, max-age=31536000, immutable' },
+    httpMetadata: { contentType: f.type === 'webp' ? 'image/webp' : 'image/jpeg', cacheControl: 'public, max-age=3600' },
     customMetadata: meta,
   });
   await Promise.all([put('og', files.og), put('img', files.img)]);
 
   const base = env.PUBLIC_ORIGIN || new URL(request.url).origin;
-  return Response.json({ id, url: `${base}/s/${id}`, expires: expiresAt(env, new Date()).toISOString() }, { headers: { 'cache-control': 'no-store' } });
+  return Response.json({ id, delKey, url: `${base}/s/${id}`, expires: expiresAt(env, new Date()).toISOString() }, { headers: { 'cache-control': 'no-store' } });
 }

@@ -2,19 +2,9 @@
 // Puts a brush font into R2 from a phone, where the dashboard's own uploader can send an empty file.
 // Set ADMIN_TOKEN as a secret on the Worker (Settings → Variables and Secrets) to turn this on.
 import { SERVER_FONTS, forget } from '../../_fonts.js';
+import { sameToken, json } from '../../_admin.js';
 
 const MAX = 40 * 1024 * 1024;
-const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
-
-async function sameToken(a, b) {
-  // compare digests so the time taken doesn't reveal how much of the token matched
-  const enc = new TextEncoder();
-  const [x, y] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
-  const u = new Uint8Array(x), v = new Uint8Array(y);
-  let d = 0; for (let i = 0; i < u.length; i++) d |= u[i] ^ v[i];
-  return d === 0;
-}
-
 export async function onRequestPost({ request, env }) {
   if (!env.ADMIN_TOKEN) return json({ error: 'admin_disabled' }, 404);
   if (!env.SHODO) return json({ error: 'storage_not_configured' }, 503);

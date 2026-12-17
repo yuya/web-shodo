@@ -3,16 +3,22 @@
 // The handlers live in ../functions (Pages Functions layout), so either deployment style works.
 import * as health from '../functions/api/health.js';
 import * as share from '../functions/api/share.js';
-import * as glyphs from '../functions/api/glyphs.js';
+import * as glyph from '../functions/api/glyph.js';
 import * as sharePage from '../functions/s/[id].js';
 import * as image from '../functions/i/[id]/[file].js';
 import * as adminFont from '../functions/api/admin/font.js';
+import * as shareDelete from '../functions/api/share-delete.js';
+import * as report from '../functions/api/report.js';
+import * as adminReports from '../functions/api/admin/reports.js';
 
 const ROUTES = [
   [/^\/api\/health$/, health],
   [/^\/api\/share$/, share],
-  [/^\/api\/glyphs$/, glyphs],
+  [/^\/api\/glyph$/, glyph],
   [/^\/api\/admin\/font$/, adminFont],
+  [/^\/api\/share\/delete$/, shareDelete],
+  [/^\/api\/report$/, report],
+  [/^\/api\/admin\/reports$/, adminReports],
   [/^\/s\/(?<id>[^/]+)$/, sharePage],
   [/^\/i\/(?<id>[^/]+)\/(?<file>[^/]+)$/, image],
 ];
