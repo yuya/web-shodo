@@ -889,6 +889,31 @@ function ogCanvas(work) {
   return c;
 }
 const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
+// iPhone/iPad Safari cannot encode WebP from a canvas, so for sharing we load libwebp (WebAssembly,
+// self-hosted under vendor/webp, ~300 KB) on demand and encode on the device. If anything fails, JPEG.
+let webpEnc = null;
+function loadWebP() {
+  if (!webpEnc) webpEnc = (async () => {
+    const simd = WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]));
+    const m = await import(new URL(simd ? 'vendor/webp/webp_enc_simd.js' : 'vendor/webp/webp_enc.js', location.href).href);
+    return m.default({ noInitialRun: true });
+  })();
+  return webpEnc;
+}
+const WEBP_OPT = { quality: 80, target_size: 0, target_PSNR: 0, method: 4, sns_strength: 50, filter_strength: 60, filter_sharpness: 0,
+  filter_type: 1, partitions: 0, segments: 4, pass: 1, show_compressed: 0, preprocessing: 0, autofilter: 0, partition_limit: 0,
+  alpha_compression: 1, alpha_filtering: 1, alpha_quality: 100, lossless: 0, exact: 0, image_hint: 0, emulate_jpeg_size: 0,
+  thread_level: 0, low_memory: 0, near_lossless: 100, use_delta_palette: 0, use_sharp_yuv: 0 };
+async function shareImageBlob(c) {
+  if (canWebP) return toBlob(c, 'image/webp', 0.84);
+  try {
+    const mod = await loadWebP();
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    const out = mod.encode(d.data, d.width, d.height, WEBP_OPT);
+    if (out && out.length > 12) return new Blob([out], { type: 'image/webp' });
+  } catch (e) { webpEnc = null; }
+  return toBlob(c, 'image/jpeg', 0.82);
+}
 // opening the sheet only prepares the images on this device; nothing leaves it until 「リンクをつくる」
 async function openShare() {
   if (!eng || brush || !inked) return;
@@ -903,7 +928,7 @@ async function openShare() {
   const SHARE_MAX = 1280;
   const work = workCanvas(Math.min(SHARE_MAX / eng.H, SHARE_MAX / eng.W));
   const og = ogCanvas(work);
-  const [ogB, imgB] = await Promise.all([toBlob(og, 'image/jpeg', 0.82), canWebP ? toBlob(work, 'image/webp', 0.84) : toBlob(work, 'image/jpeg', 0.82)]);
+  const [ogB, imgB] = await Promise.all([toBlob(og, 'image/jpeg', 0.82), shareImageBlob(work)]);
   if (shareOgUrl) URL.revokeObjectURL(shareOgUrl);
   shareOgUrl = URL.createObjectURL(ogB); $('ogImg').src = shareOgUrl;
   needDraw = true; kick();
