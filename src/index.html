@@ -64,8 +64,6 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .consent b,.about b{color:var(--label);font-weight:700}
 /* ?play=: the replay of a shared work, shown inside its page */
 body.play .nav,body.play #dock,body.play .mini{display:none!important}
-.pbagain{position:fixed;right:10px;bottom:10px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--label);z-index:5;padding:0}
-.pbagain[hidden]{display:none}.pbagain svg{width:20px;height:20px;fill:currentColor}
 .playfin{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;opacity:0;pointer-events:none}
 body.play .stage{background:transparent}
 .mi:disabled{opacity:.35;cursor:default}
@@ -383,12 +381,8 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <img class="prev ogprev" id="ogImg" alt="共有したときに表示される画像のプレビュー">
     <p class="foot" id="shareNote" style="text-align:center;margin:12px 8px 14px;-webkit-user-select:text;user-select:text;word-break:break-all"></p>
     <div class="grp consent" id="shareConsent">
-      <p>「リンクをつくる」を押すと、上の画像と作品の画像の2枚がサーバー（Cloudflare）に送られ、リンクを知っている人なら誰でも見られるようになります。</p>
-      <p>画像は<b class="keepDays">90</b>日たつと自動で消えます。それより前でも、⋯メニューの「共有したリンク」からいつでも消せます。</p>
-    </div>
-    <div id="motionRow" hidden>
-      <div class="grp"><div class="r"><span id="motionL">書いているところも見せる</span><button class="sw2" role="switch" id="shareMotion" aria-labelledby="motionL"></button></div></div>
-      <p class="foot" style="margin:-4px 8px 14px">オンにすると、筆の動き（書いた位置・速さ・筆圧と、筆や墨の設定）も送り、作品のページでその場で書き直して見せます。画像と一緒に消えます。</p>
+      <p>「リンクをつくる」を押すと、上の画像と作品の画像の2枚と、書いたときの筆の動き（位置・速さ・筆圧と、筆や墨の設定）がサーバー（Cloudflare）に送られ、リンクを知っている人なら誰でも見られるようになります。作品のページでは、筆の動きから書いているところを再生します。</p>
+      <p>画像と筆の動きは<b class="keepDays">90</b>日たつと自動で消えます。それより前でも、⋯メニューの「共有したリンク」からいつでも消せます。</p>
     </div>
     <button class="btn pri" id="shareMake">リンクをつくる</button>
     <button class="btn pri" id="shareGo" hidden>共有する</button>
@@ -418,7 +412,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     </div></div>
     <p class="gh">共有したとき</p>
     <div class="grp"><div class="txt">
-      <p>共有画面で「リンクをつくる」を押したときだけ、リンク用の画像と作品の画像の2枚をサーバー（Cloudflare R2）に送ります。「書いているところも見せる」をオンにしたときは、筆の動き（書いた位置・速さ・筆圧と、筆や墨の設定）も一緒に送り、作品のページで再生します。名前や端末の情報は送りません。画像はできるだけ小さくなるよう、送る前に端末の中でWebP形式に変換します。</p>
+      <p>共有画面で「リンクをつくる」を押したときだけ、リンク用の画像と作品の画像の2枚をサーバー（Cloudflare R2）に送ります。あわせて筆の動き（書いた位置・速さ・筆圧と、筆や墨の設定）も送り、作品のページで書いているところを再生します。名前や端末の情報は送りません。画像はできるだけ小さくなるよう、送る前に端末の中でWebP形式に変換します。</p>
       <p>送った画像は、リンクを知っている人なら誰でも見られます。リンクは推測しにくい文字列ですが、公開されたものとしてお考えください。</p>
       <p>画像は送ってから<b class="keepDays">90</b>日たつと自動で消え、リンクを開いても「見つかりません」と表示されます。それより前に消したいときは、⋯メニューの「共有したリンク」から削除できます（この端末・このブラウザで共有したものだけ）。SNSに貼ったリンクの画像は、各サービスの保存期間が過ぎると表示されなくなります。</p>
       <p>1台の端末から共有できるのは1日10件までです。</p>

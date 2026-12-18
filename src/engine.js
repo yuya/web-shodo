@@ -569,6 +569,15 @@ class InkEngine {
     this.inStroke = false; this.drips.length = 0;
     this.dirty = true;
   }
+  // blank every layer without keeping an undo copy (the replay starting over)
+  wipe() {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbAll); gl.viewport(0, 0, this.W, this.H);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    this.activeUntil.fill(0); this.wasActive.fill(0); this.drips.length = 0;
+    if (this.grid) this.grid.w.fill(0);
+    this.dirty = true;
+  }
   clearSheet() {
     this.beginRecord();
     const all = []; for (let t = 0; t < this.nT; t++) all.push(t);

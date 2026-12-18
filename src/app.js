@@ -807,7 +807,6 @@ $('sealText').value = S.seal.text;
 $('sealText').addEventListener('input', (e) => { S.seal.text = e.target.value; save(); guideSoon(); });
 segment('sealStyle', [['haku', '白文'], ['shu', '朱文']], () => S.seal.style, v => { S.seal.style = v; save(); guideSoon(); });
 paintSealRows();
-toggle('shareMotion', () => S.shareMotion, v => { S.shareMotion = v; save(); });
 // one-line fields close the keyboard on Enter; the お手本 textarea keeps Enter for line breaks.
 // Skip while the IME is composing (the Enter that confirms 変換 must not count).
 document.querySelectorAll('input.field').forEach(f => f.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) e.target.blur(); }));
@@ -1089,7 +1088,6 @@ async function openShare() {
   needDraw = true; kick();
   let tlB = null; try { tlB = await tlPack(); } catch (e) { tlB = null; }
   shareBlobs = { ogB, imgB, tl: tlB };
-  $('motionRow').hidden = !tlB;
   if (sharesToday() >= DAILY_SHARES) { note.textContent = `共有できるのは1日${DAILY_SHARES}件までです。明日またお試しください。`; return; }
   note.textContent = 'リンクを送ると、この画像つきで表示されます。';
   mk.disabled = false;
@@ -1100,7 +1098,7 @@ $('shareMake').addEventListener('click', async () => {
   mk.disabled = true; note.textContent = 'リンクをつくっています…';
   try {
     const fd = new FormData(); fd.append('og', shareBlobs.ogB, 'og.jpg');
-    if (S.shareMotion && shareBlobs.tl) fd.append('tl', shareBlobs.tl, 'strokes.bin');
+    if (shareBlobs.tl) fd.append('tl', shareBlobs.tl, 'strokes.bin');
     fd.append('img', shareBlobs.imgB, shareBlobs.imgB.type === 'image/webp' ? 'img.webp' : 'img.jpg');
     const res = await fetch('api/share', { method: 'POST', body: fd });
     const j = await res.json().catch(() => ({}));
@@ -1109,7 +1107,7 @@ $('shareMake').addEventListener('click', async () => {
     if (j.delKey) { const a = myShares(); a.push({ id: j.id, url: j.url, og: j.og, key: j.delKey, at: new Date().toISOString(), exp: j.expires }); setShares(a); }
     const exp = j.expires ? new Date(j.expires) : new Date(Date.now() + SHARE_DAYS * 864e5);
     note.textContent = `リンクができました。${exp.getMonth() + 1}月${exp.getDate()}日まで表示されます。`;
-    mk.hidden = true; $('shareConsent').hidden = true; $('motionRow').hidden = true;
+    mk.hidden = true; $('shareConsent').hidden = true;
     const go = $('shareGo'), cp = $('shareCopy');
     cp.hidden = false; cp.disabled = false; cp.textContent = 'リンクをコピー';
     go.hidden = !navigator.share; go.disabled = false;
@@ -1295,7 +1293,7 @@ async function playLoad(id) {
     // sped up when longer), then about 1 s of the finished work
     const total = d.recs.reduce((a, r) => a + (r.ev[r.ev.length - 1][1] || 0) / 1000 + PLAY_GAP, 0) + 0.3;
     play.speed = Math.max(1, total / 5);
-    play.fin = finishedImage(); playButton();
+    play.fin = finishedImage();
     setupPaper();
     if (play.fin) { play.fin.style.opacity = '1'; } // the real work shows until the first round starts
     try { parent.postMessage({ shodo: 'ready' }, location.origin); } catch (e) {}
@@ -1313,17 +1311,11 @@ function finishedImage() {
   const im = document.createElement('img'); im.className = 'playfin'; im.alt = ''; im.src = u.href;
   stage.appendChild(im); return im;
 }
-function playButton() {
-  const b = document.createElement('button'); b.id = 'pbAgain'; b.className = 'pbagain glass'; b.hidden = true;
-  b.setAttribute('aria-label', 'もう一度再生');
-  b.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1-5.6 3.9l1.6.7A4.3 4.3 0 1 0 8 3.7V6L4.5 3 8 0z"/></svg>';
-  b.addEventListener('click', () => { if (!play.on) playStart(); });
-  document.body.appendChild(b);
-}
+// the work's page asks for another round (its ↺ button)
+if (PLAY_ID) addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.shodo === 'again' && !play.on) playStart(); });
 function fade(to, sec) { const f = play.fin; if (!f) return Promise.resolve(); f.style.transition = `opacity ${sec}s ease-in-out`; f.style.opacity = String(to); return new Promise(r => setTimeout(r, sec * 1000)); }
 async function playStart() {
-  $('pbAgain').hidden = true;
-  setupPaper(); eng.setSeal(null);
+  setupPaper(); eng.wipe(); eng.setSeal(null);
   Object.assign(play, { on: true, i: 0, B: null, local: 0, ei: 0, wait: 0.3, last: performance.now() });
   await fade(0, PLAY_FADE);
   kick();
@@ -1332,7 +1324,7 @@ async function playDone() {
   await new Promise(r => setTimeout(r, PLAY_TAIL * 1000));
   if (play.seal) { try { await sealFontReady(); eng.setSeal(sealMask(eng.W, eng.H, eng.kind)); needDraw = true; kick(); } catch (e) {} }
   await fade(1, PLAY_SETTLE); // a slow dissolve reads as the ink settling, not as a cut
-  $('pbAgain').hidden = false;
+  try { parent.postMessage({ shodo: 'done' }, location.origin); } catch (e) {}
 }
 function playTick(now) {
   const dt = Math.min(0.1, (now - play.last) / 1000) * play.speed; play.last = now;

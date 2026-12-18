@@ -60,30 +60,41 @@ a{display:flex;align-items:center;justify-content:center;width:100%;max-width:56
 p{color:var(--label-2);font-size:13px;margin:12px 0 0;width:100%;max-width:560px;line-height:1.5}
 figure{position:relative;margin:0;width:100%;max-width:560px}
 figure img{max-width:none;max-height:none}
+figure img{-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+button.again{position:absolute;right:10px;bottom:10px;z-index:2;width:44px;height:44px;border:0;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(20,18,16,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);cursor:pointer}
+button.again[hidden]{display:none}button.again svg{width:20px;height:20px;fill:currentColor}
 a.rep{display:inline;background:none;color:var(--label-2);font-weight:400;font-size:13px;min-height:0;margin:0;width:auto;text-decoration:underline}
 </style>
 </head>
 <body>
 <h1>Web書道</h1>
-${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="work" src="${img}" alt="Web書道で書いた作品"></figure>
+${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="work" src="${img}" alt="Web書道で書いた作品"><button class="again" id="again" type="button" aria-label="もう一度再生" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1-5.6 3.9l1.6.7A4.3 4.3 0 1 0 8 3.7V6L4.5 3 8 0z"/></svg></button></figure>
 <script>
-// 書いているところ: the drawing app in a frame, in replay-only mode, laid over the image; it plays by
-// itself and loops. The image stays until the replay is ready (and if it can't run, it simply stays).
+// 書いているところ: the drawing app in a frame, in replay-only mode, laid over the image. It plays once
+// by itself; ↺ plays it again. The frame never takes touches, so a long press always reaches the real
+// image underneath (save to Photos).
 (function () {
-  var img = document.getElementById('work'), fig = document.getElementById('fig');
+  var img = document.getElementById('work'), fig = document.getElementById('fig'), btn = document.getElementById('again'), f;
   function go() {
     fig.style.maxWidth = 'min(560px, calc(72dvh * ' + img.naturalWidth + ' / ' + img.naturalHeight + '))';
-    var f = document.createElement('iframe');
-    f.title = '書いているところの再生'; 
+    f = document.createElement('iframe');
+    f.title = '書いているところの再生'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
     f.src = '/?play=${id}&img=' + encodeURIComponent(img.currentSrc || img.src);
-    f.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .4s;box-shadow:none;background:transparent';
+    f.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .4s;pointer-events:none;box-shadow:none;background:transparent';
     fig.appendChild(f);
-    addEventListener('message', function (e) {
-      if (e.origin !== location.origin || !e.data) return;
-      if (e.data.shodo === 'ready') f.style.opacity = '1';
-      if (e.data.shodo === 'fail') f.remove();
-    });
   }
+  addEventListener('message', function (e) {
+    if (e.origin !== location.origin || !e.data || !f) return;
+    if (e.data.shodo === 'ready') f.style.opacity = '1';
+    if (e.data.shodo === 'fail') { f.remove(); f = null; }
+    // finished: the frame now shows the real image, so hand over to the real one underneath
+    if (e.data.shodo === 'done') { f.style.transition = 'none'; f.style.opacity = '0'; btn.hidden = false; }
+  });
+  btn.addEventListener('click', function () {
+    if (!f) return;
+    btn.hidden = true; f.style.opacity = '1';
+    f.contentWindow.postMessage({ shodo: 'again' }, location.origin);
+  });
   function ready() { if (img.naturalWidth > 0) go(); } // no image, no replay
   if (img.complete) ready(); else img.addEventListener('load', ready);
 })();
