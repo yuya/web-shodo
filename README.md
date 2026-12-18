@@ -92,8 +92,6 @@ npm run dev      # http://localhost:8787 （R2 はローカルで模擬されま
 
 共有時に「書いているところも見せる」がオンなら、書き順の記録（位置は1/20mm、時間はms、筆圧、筆・墨の設定。gzip JSON、1文字で数KB〜数十KB）を `s/<id>/strokes.bin` に保存します。作品ページの「書いているところを見る」で `/?play=<id>` を iframe で開き、アプリ本体の墨シミュレーションでその場で書き直します（再生モードでは端末の紙や設定を読み書きしません）。データは再生前にすべて検証・上限チェックします。画像と同じく90日で消えます。
 
-## 画面の書体（Web書道明朝）
+## 画面の書体
 
-UI は「夜永オールド明朝」（イチ／SIL OFL 1.1、原本は `fonts-src/yonaga/`）の Bold（通常の文字）と Black（太字）を、このサイトの文言に使う文字だけに絞った WOFF2（約140KB×2）で表示します。OFL の予約フォント名「夜永 / Yonaga」は改変版に使えないため、名前は「WebShodo Mincho / Web書道明朝」に変えています。ライセンスは `public/fonts/OFL.txt`。
-
-UI の文言を変えたら `python3 tools/subset_font.py`（要 `pip install fonttools brotli`）で作り直してください。入っていない文字（お手本の入力欄など）は端末の明朝体で表示されます。
+UI は Noto Serif JP（SIL OFL 1.1）を jsDelivr の @fontsource から読み込みます。読み込むのは Medium（500）と ExtraBold（800）だけで、CSS の 400 は 500、700 は 800 で表示されます。

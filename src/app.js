@@ -996,7 +996,7 @@ function ogCanvas(work) {
   x.save(); x.shadowColor = 'rgba(60,45,25,.28)'; x.shadowBlur = 24; x.shadowOffsetY = 6;
   x.fillStyle = '#fff'; x.fillRect(ox, oy, w, h); x.restore();
   x.imageSmoothingQuality = 'high'; x.drawImage(work, b.x, b.y, b.w, b.h, ox, oy, w, h);
-  x.fillStyle = 'rgba(70,60,45,.75)'; x.font = '700 30px "WebShodo Mincho","Hiragino Mincho ProN",serif'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
+  x.fillStyle = 'rgba(70,60,45,.75)'; x.font = '800 30px "Noto Serif JP","Hiragino Mincho ProN",serif'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
   x.fillText('Web書道', W - 34, H - 30);
   return c;
 }
@@ -1080,7 +1080,7 @@ async function openShare() {
   // the uploaded image only backs the share page, so it is kept small for R2 (long side 1280 px);
   // 「写真に保存」 renders its own full-resolution image separately
   const SHARE_MAX = 1280;
-  try { await document.fonts.load('700 30px "WebShodo Mincho"', 'Web書道'); } catch (e) {}
+  try { await document.fonts.load('800 30px "Noto Serif JP"', 'Web書道'); } catch (e) {}
   const work = workCanvas(Math.min(SHARE_MAX / eng.H, SHARE_MAX / eng.W));
   const og = ogCanvas(work);
   const [ogB, imgB] = await Promise.all([toBlob(og, 'image/jpeg', 0.82), shareImageBlob(work)]);
@@ -1358,7 +1358,7 @@ function playTick(now) {
 if (PLAY_ID) new ResizeObserver(() => { const f = play.fin, r = view.rect; if (f) Object.assign(f.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); }).observe(stage);
 
 // shows whether the UI typeface (Web書道明朝) actually loaded, at the foot of the ⋯ menu
-if (document.fonts) document.fonts.load('400 16px "WebShodo Mincho"', '書道').then((l) => {
+if (document.fonts) document.fonts.load('500 16px "Noto Serif JP"', '書道').then((l) => {
   const ok = l.length > 0 && l.every(f => f.status === 'loaded');
   $('fontState').textContent = ok ? ' · 書体 OK' : ' · 書体 未読込';
 }).catch(() => { $('fontState').textContent = ' · 書体 失敗'; });

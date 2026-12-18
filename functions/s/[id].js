@@ -47,14 +47,13 @@ export async function onRequestGet({ params, env, request }) {
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${desc}">
 <meta name="twitter:image" content="${og}">
-<link rel="preload" href="/fonts/webshodo-mincho-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-jp@5.3.2/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-jp@5.3.2/800.css">
+<!-- UI typeface: Noto Serif JP (SIL OFL 1.1). Only Medium (500) and ExtraBold (800) are loaded, so text
+     asking for 400 is drawn in 500 and text asking for 700 in 800; each weight comes in small pieces
+     (unicode-range), and the browser fetches only the pieces with characters on the page. -->
 <style>
-/* UI typeface: Web書道明朝 = 夜永オールド明朝 (イチ, SIL OFL 1.1) cut down to the characters this site uses; see /fonts/OFL.txt */
-@font-face{font-family:"WebShodo Mincho";src:url(/fonts/webshodo-mincho-400.woff2) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:"WebShodo Mincho";src:url(/fonts/webshodo-mincho-700.woff2) format("woff2");font-weight:700;font-display:swap}
-</style>
-<style>
-:root{color-scheme:light dark;--bg:#f2f2f7;--label:#000;--label-2:rgba(60,60,67,.73);--accent:#c03c26;font-family:"WebShodo Mincho","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
+:root{color-scheme:light dark;--bg:#f2f2f7;--label:#000;--label-2:rgba(60,60,67,.73);--accent:#c03c26;font-family:"Noto Serif JP","Hiragino Mincho ProN","Yu Mincho",serif}
 @media (prefers-color-scheme:dark){:root{--bg:#000;--label:#fff;--label-2:rgba(235,235,245,.6);--accent:#c8422c}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;background:var(--bg);color:var(--label);display:flex;flex-direction:column;align-items:center;padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
