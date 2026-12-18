@@ -1280,7 +1280,7 @@ async function tlUnpack(blob) {
 }
 
 var play = { on: false, recs: [], i: 0, B: null, local: 0, ei: 0, wait: 0, speed: 1, last: 0, seal: null, fin: null };
-const PLAY_GAP = 0.45, PLAY_TAIL = 0.9, PLAY_SHOW = 2.6, PLAY_FADE = 0.7;
+const PLAY_GAP = 0.45, PLAY_TAIL = 0.3, PLAY_SHOW = 1.0, PLAY_FADE = 0.4;
 // Plays by itself and loops, like an animated GIF. The simulation never comes out exactly as the
 // original (the ink runs a little differently each time), so each round ends by fading into the
 // real finished image, holds it, then starts again from a blank sheet behind it.
@@ -1291,9 +1291,10 @@ async function playLoad(id) {
     const d = await tlUnpack(await r.blob());
     play.recs = d.recs; play.seal = d.seal;
     S.paper = d.paper; S.seal = d.seal ? { on: true, text: d.seal.chars, style: d.seal.style } : { on: false, text: '', style: 'haku' };
-    // speed: real time for a short piece, faster for a long one, so a round lasts ~10 s at most
-    const total = d.recs.reduce((a, r) => a + (r.ev[r.ev.length - 1][1] || 0) / 1000 + PLAY_GAP, 0);
-    play.speed = clamp(total / 10, 1, 6);
+    // like the video export: at most 6 s a round — the writing within 5 s (real time when it's shorter,
+    // sped up when longer), then about 1 s of the finished work
+    const total = d.recs.reduce((a, r) => a + (r.ev[r.ev.length - 1][1] || 0) / 1000 + PLAY_GAP, 0) + 0.3;
+    play.speed = Math.max(1, total / 5);
     play.fin = finishedImage();
     setupPaper();
     if (play.fin) { play.fin.style.opacity = '1'; } // the real work shows until the first round starts
@@ -1323,7 +1324,7 @@ async function playDone() {
   await new Promise(r => setTimeout(r, PLAY_TAIL * 1000));
   if (play.seal) { try { await sealFontReady(); eng.setSeal(sealMask(eng.W, eng.H, eng.kind)); needDraw = true; kick(); } catch (e) {} }
   await new Promise(r => setTimeout(r, 300));
-  await fade(1, PLAY_FADE * 1.4);
+  await fade(1, PLAY_FADE);
   await new Promise(r => setTimeout(r, PLAY_SHOW * 1000));
   if (!document.hidden) playStart(); else document.addEventListener('visibilitychange', playStart, { once: true });
 }
