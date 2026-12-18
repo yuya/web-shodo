@@ -1357,6 +1357,11 @@ function playTick(now) {
 // keep the real image over the sheet when the frame changes size
 if (PLAY_ID) new ResizeObserver(() => { const f = play.fin, r = view.rect; if (f) Object.assign(f.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); }).observe(stage);
 
+// shows whether the UI typeface (Web書道明朝) actually loaded, at the foot of the ⋯ menu
+if (document.fonts) document.fonts.load('400 16px "WebShodo Mincho"', '書道').then((l) => {
+  const ok = l.length > 0 && l.every(f => f.status === 'loaded');
+  $('fontState').textContent = ok ? ' · 書体 OK' : ' · 書体 未読込';
+}).catch(() => { $('fontState').textContent = ' · 書体 失敗'; });
 /* ---------- tips ---------- */
 const TIP_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M4 18c4-1 7-4 9-9l2-5 2 1-2 5c-2 5-5 8-11 9z"/></svg>';
 $('tips').innerHTML = [
