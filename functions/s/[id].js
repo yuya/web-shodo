@@ -59,25 +59,34 @@ img{display:block;width:100%;max-width:560px;height:auto;max-height:72dvh;object
 a{display:flex;align-items:center;justify-content:center;width:100%;max-width:560px;min-height:50px;margin-top:20px;border-radius:14px;background:var(--accent);color:#fff;font-weight:700;font-size:17px;text-decoration:none}
 p{color:var(--label-2);font-size:13px;margin:12px 0 0;width:100%;max-width:560px;line-height:1.5}
 figure{position:relative;margin:0;width:100%;max-width:560px}
-figure img{max-width:none}
-iframe{display:block;width:100%;border:0;background:#e8e3d8;box-shadow:0 6px 24px rgba(0,0,0,.18)}
-button.play{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:12px 20px;font:700 16px/1 inherit;color:#fff;background:rgba(20,18,16,.78);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);cursor:pointer}
-button.play svg{width:16px;height:16px;fill:currentColor}
+figure img{max-width:none;max-height:none}
 a.rep{display:inline;background:none;color:var(--label-2);font-weight:400;font-size:13px;min-height:0;margin:0;width:auto;text-decoration:underline}
 </style>
 </head>
 <body>
 <h1>Web書道</h1>
-${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="work" src="${img}" alt="Web書道で書いた作品"><button class="play" id="play" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z"/></svg>書いているところを見る</button></figure>
+${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="work" src="${img}" alt="Web書道で書いた作品"></figure>
 <script>
-// replays the strokes on this page: the drawing app in a frame, in play-only mode (nothing is sent anywhere)
-document.getElementById('play').addEventListener('click', function () {
-  var img = document.getElementById('work'), f = document.createElement('iframe');
-  f.title = '書いているところの再生'; f.src = '/?play=${id}';
-  f.style.aspectRatio = (img.naturalWidth || 3) + ' / ' + (img.naturalHeight || 4);
-  f.style.maxHeight = '78dvh';
-  document.getElementById('fig').replaceChildren(f);
-});
+// 書いているところ: the drawing app in a frame, in replay-only mode, laid over the image; it plays by
+// itself and loops. The image stays until the replay is ready (and if it can't run, it simply stays).
+(function () {
+  var img = document.getElementById('work'), fig = document.getElementById('fig');
+  function go() {
+    fig.style.maxWidth = 'min(560px, calc(72dvh * ' + img.naturalWidth + ' / ' + img.naturalHeight + '))';
+    var f = document.createElement('iframe');
+    f.title = '書いているところの再生'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+    f.src = '/?play=${id}&img=' + encodeURIComponent(img.currentSrc || img.src);
+    f.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .4s;pointer-events:none;box-shadow:none;background:transparent';
+    fig.appendChild(f);
+    addEventListener('message', function (e) {
+      if (e.origin !== location.origin || !e.data) return;
+      if (e.data.shodo === 'ready') f.style.opacity = '1';
+      if (e.data.shodo === 'fail') f.remove();
+    });
+  }
+  function ready() { if (img.naturalWidth > 0) go(); } // no image, no replay
+  if (img.complete) ready(); else img.addEventListener('load', ready);
+})();
 </script>` : `<img src="${img}" alt="Web書道で書いた作品">`}
 <a href="/">自分も書いてみる</a>
 <p>指やペンで書ける書き初め<br>この作品は${untilJa}ごろまで表示されます<br><a class="rep" href="/report.html?id=${id}">この作品を報告する</a></p>

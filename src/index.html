@@ -64,12 +64,8 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .consent b,.about b{color:var(--label);font-weight:700}
 /* ?play=: the replay of a shared work, shown inside its page */
 body.play .nav,body.play #dock,body.play .mini{display:none!important}
-.playbar{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:999px;z-index:5;max-width:calc(100% - 16px)}
-.playbar>button{width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--label);display:grid;place-items:center;flex:none}
-.playbar svg{width:18px;height:18px;fill:currentColor}
-.playbar .seg{min-width:132px}.playbar .seg button{min-height:32px;font-size:14px}
-.playbar.done{left:auto;right:10px;transform:none}.playbar.done .seg,.playbar.done #pbNote{display:none}
-#pbNote{font:400 13px/1 var(--font);color:var(--label-2);padding-right:6px;white-space:nowrap}
+.playfin{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;opacity:0;pointer-events:none}
+body.play .stage{background:transparent}
 .mi:disabled{opacity:.35;cursor:default}
 .ib:disabled{color:var(--label-3);cursor:default;transform:none;background:none}
 .ib svg{width:23px;height:23px}

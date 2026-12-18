@@ -166,7 +166,7 @@ function layout() {
 }
 function placePaper() {
   if (!eng || !eng.kind) return;
-  const k = eng.kind, m = view.sw < 600 ? 14 : 28;
+  const k = eng.kind, m = PLAY_ID ? 0 : view.sw < 600 ? 14 : 28; // replay: the sheet fills its frame
   const fit = Math.max(0.1, Math.min((view.sw - 2 * m) / k.w, (view.sh - 2 * m) / k.h));
   const s = fit * view.z, w = k.w * s, h = k.h * s;
   if (view.z <= 1.001) { view.px = 0; view.py = 0; }
@@ -410,7 +410,7 @@ async function drawGuide() {
     }
   }
   eng.setGuide(cv);
-  eng.setSeal(S.seal.on ? sealMask(eng.W, eng.H, k) : null);
+  if (!PLAY_ID) eng.setSeal(S.seal.on ? sealMask(eng.W, eng.H, k) : null); // the replay presses it itself, at the end
   needDraw = true; kick();
   paintPreview();
   paintFontList();
@@ -1279,66 +1279,66 @@ async function tlUnpack(blob) {
   return { paper: d.paper, seal, recs };
 }
 
-var play = { on: false, recs: [], i: 0, B: null, local: 0, ei: 0, ended: false, wait: 0, speed: 1, paused: false, last: 0, clock: 0, seal: null };
-const PLAY_GAP = 0.45, PLAY_TAIL = 0.8;
+var play = { on: false, recs: [], i: 0, B: null, local: 0, ei: 0, wait: 0, speed: 1, last: 0, seal: null, fin: null };
+const PLAY_GAP = 0.45, PLAY_TAIL = 0.9, PLAY_SHOW = 2.6, PLAY_FADE = 0.7;
+// Plays by itself and loops, like an animated GIF. The simulation never comes out exactly as the
+// original (the ink runs a little differently each time), so each round ends by fading into the
+// real finished image, holds it, then starts again from a blank sheet behind it.
 async function playLoad(id) {
-  const ui = document.createElement('div'); ui.className = 'playbar glass'; ui.id = 'playbar';
-  ui.innerHTML = '<button id="pbPlay" aria-label="一時停止"><svg viewBox="0 0 16 16"><path d="M4 2h3v12H4zM9 2h3v12H9z"/></svg></button>'
-    + '<div class="seg sm" id="pbSpeed" role="radiogroup" aria-label="速さ"></div>'
-    + '<button id="pbAgain" aria-label="もう一度"><svg viewBox="0 0 16 16"><path d="M8 2a6 6 0 1 1-5.6 3.9l1.6.7A4.3 4.3 0 1 0 8 3.7V6L4.5 3 8 0z"/></svg></button>'
-    + '<span id="pbNote">読み込み中…</span>';
-  document.body.appendChild(ui);
   try {
     const r = await fetch(`i/${id}/strokes.bin`);
     if (!r.ok) throw new Error('http ' + r.status);
     const d = await tlUnpack(await r.blob());
     play.recs = d.recs; play.seal = d.seal;
     S.paper = d.paper; S.seal = d.seal ? { on: true, text: d.seal.chars, style: d.seal.style } : { on: false, text: '', style: 'haku' };
+    // speed: real time for a short piece, faster for a long one, so a round lasts ~10 s at most
+    const total = d.recs.reduce((a, r) => a + (r.ev[r.ev.length - 1][1] || 0) / 1000 + PLAY_GAP, 0);
+    play.speed = clamp(total / 10, 1, 6);
+    play.fin = finishedImage();
     setupPaper();
-    if (d.seal) sealFontReady();
-    segment('pbSpeed', [['1', '1×'], ['2', '2×'], ['4', '4×']], () => String(play.speed), v => { play.speed = +v; });
-    $('pbPlay').addEventListener('click', () => { if (!play.on) playStart(); else { play.paused = !play.paused; paintPlay(); } });
-    $('pbAgain').addEventListener('click', playStart);
-    playStart();
+    if (play.fin) { play.fin.style.opacity = '1'; } // the real work shows until the first round starts
+    try { parent.postMessage({ shodo: 'ready' }, location.origin); } catch (e) {}
+    setTimeout(playStart, 600);
   } catch (e) {
-    $('pbNote').textContent = '再生できませんでした';
     console.warn(e);
+    try { parent.postMessage({ shodo: 'fail' }, location.origin); } catch (er) {}
   }
 }
-function paintPlay() {
-  const b = $('pbPlay'), go = !play.on || play.paused;
-  b.setAttribute('aria-label', go ? '再生' : '一時停止');
-  b.innerHTML = go ? '<svg viewBox="0 0 16 16"><path d="M4 2v12l10-6z"/></svg>' : '<svg viewBox="0 0 16 16"><path d="M4 2h3v12H4zM9 2h3v12H9z"/></svg>';
-  $('pbNote').textContent = play.on ? `${Math.min(play.i + 1, play.recs.length)} / ${play.recs.length} 画` : '書き終わり';
+// the work's real image, laid exactly over the sheet (only from this site or its image host)
+function finishedImage() {
+  const q = new URLSearchParams(location.search).get('img');
+  let u; try { u = new URL(q, location.href); } catch (e) { return null; }
+  if (!(u.origin === location.origin || u.origin === 'https://hanshi.yuya.im')) return null;
+  const im = document.createElement('img'); im.className = 'playfin'; im.alt = ''; im.src = u.href;
+  stage.appendChild(im); return im;
 }
-function playStart() {
-  setupPaper(); eng.setSeal(null); $('playbar').classList.remove('done');
-  Object.assign(play, { on: true, i: 0, B: null, local: 0, ei: 0, ended: false, wait: 0.5, paused: false, last: performance.now(), clock: 0 });
-  paintPlay(); kick();
+function fade(to, sec) { const f = play.fin; if (!f) return Promise.resolve(); f.style.transition = `opacity ${sec}s ease`; f.style.opacity = String(to); return new Promise(r => setTimeout(r, sec * 1000)); }
+async function playStart() {
+  setupPaper(); eng.setSeal(null);
+  Object.assign(play, { on: true, i: 0, B: null, local: 0, ei: 0, wait: 0.3, last: performance.now() });
+  await fade(0, PLAY_FADE);
+  kick();
+}
+async function playDone() {
+  await new Promise(r => setTimeout(r, PLAY_TAIL * 1000));
+  if (play.seal) { try { await sealFontReady(); eng.setSeal(sealMask(eng.W, eng.H, eng.kind)); needDraw = true; kick(); } catch (e) {} }
+  await new Promise(r => setTimeout(r, 300));
+  await fade(1, PLAY_FADE * 1.4);
+  await new Promise(r => setTimeout(r, PLAY_SHOW * 1000));
+  if (!document.hidden) playStart(); else document.addEventListener('visibilitychange', playStart, { once: true });
 }
 function playTick(now) {
   const dt = Math.min(0.1, (now - play.last) / 1000) * play.speed; play.last = now;
-  if (play.paused) return;
-  play.clock += dt;
   if (play.wait > 0) { play.wait -= dt; return; }
   const r = play.recs[play.i];
-  if (!r) { // done: let the ink settle, then press the seal
-    play.on = false; paintPlay();
-    setTimeout(async () => {
-      if (play.on) return;
-      $('playbar').classList.add('done'); // tuck the controls aside so the finished sheet (and seal) shows
-      if (!play.seal) return;
-      try { await sealFontReady(); if (!play.on) { eng.setSeal(sealMask(eng.W, eng.H, eng.kind)); needDraw = true; kick(); } } catch (e) { console.warn('seal', e); }
-    }, PLAY_TAIL * 1000);
-    return;
-  }
+  if (!r) { play.on = false; playDone(); return; }
   const ev = r.ev, T0 = 1e7;
   if (!play.B) {
     eng.params = simParams(r.s); eng.setVertical(!!r.s.vertical);
     // sizes follow the paper (mm), so the stroke comes out the same on any screen
     const cfg = strokeCfg(r.pen, r.s, eng, eng.ppm / r.cpm), b0 = ev[0];
     play.B = new Brush(eng, cfg, b0[1] * eng.ppm, b0[2] * eng.ppm, T0, b0[4], b0[5]);
-    play.ei = 1; play.local = 0; play.ended = false; paintPlay();
+    play.ei = 1; play.local = 0;
   }
   play.local += dt;
   const B = play.B, ms = play.local * 1000;
@@ -1353,6 +1353,8 @@ function playTick(now) {
   }
   needDraw = true;
 }
+// keep the real image over the sheet when the frame changes size
+if (PLAY_ID) new ResizeObserver(() => { const f = play.fin, r = view.rect; if (f) Object.assign(f.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); }).observe(stage);
 
 /* ---------- tips ---------- */
 const TIP_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M4 18c4-1 7-4 9-9l2-5 2 1-2 5c-2 5-5 8-11 9z"/></svg>';
