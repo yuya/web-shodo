@@ -159,9 +159,11 @@ class Brush {
     if (this.n >= 1024) this._flush();
     const o = this.n * 16, b = this.buf;
     const lx = LEAN[0] * lh, ly = LEAN[1] * lh;
-    if (lh > 0.04 * r) { b[o] = x1 - lx; b[o + 1] = y1 - ly; b[o + 2] = x1 + lx; b[o + 3] = y1 + ly; }
+    // resting footprints sit on the settled point, not on every wobble of the finger: piling up shifted
+    // copies would blur the edge into a grey fringe
+    if (lh > 0.04 * r) { const ax = this.anc[0], ay = this.anc[1]; b[o] = ax - lx; b[o + 1] = ay - ly; b[o + 2] = ax + lx; b[o + 3] = ay + ly; }
     else { b[o] = x0; b[o + 1] = y0; b[o + 2] = x1; b[o + 3] = y1; }
-    b[o + 4] = this.rPrev; b[o + 5] = r; b[o + 6] = dt; b[o + 7] = flow;
+    b[o + 4] = this.rPrev; b[o + 5] = r; b[o + 6] = lh > 0.04 * r ? -dt : dt; b[o + 7] = flow;
     b[o + 8] = this.dPrev; b[o + 9] = dry; b[o + 10] = ang0; b[o + 11] = ang;
     b[o + 12] = this.arc; b[o + 13] = len; b[o + 14] = this.p; b[o + 15] = this.still;
     this.n++;
@@ -174,7 +176,7 @@ class Brush {
     if (this.n >= 1024) this._flush();
     const o = this.n * 16, b = this.buf, a = Math.atan2(this.dir[1], this.dir[0]);
     b[o] = x - lx; b[o + 1] = y - ly; b[o + 2] = x + lx; b[o + 3] = y + ly;
-    b[o + 4] = r; b[o + 5] = r; b[o + 6] = 0.02; b[o + 7] = c.flow * 0.08;
+    b[o + 4] = r; b[o + 5] = r; b[o + 6] = -0.02; b[o + 7] = c.flow * 0.08;
     b[o + 8] = this.dPrev; b[o + 9] = this.dPrev; b[o + 10] = a; b[o + 11] = a;
     b[o + 12] = this.arc; b[o + 13] = 0; b[o + 14] = this.p; b[o + 15] = this.still;
     this.n++;

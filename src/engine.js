@@ -135,7 +135,9 @@ void main(){
     else{float sq=sqrt(disc);float ra=(-qb+sq)/(2.0*qa),rb=(-qb-sq)/(2.0*qa);float l1=clamp(ra,0.0,1.0),l2=1.0-clamp(rb,0.0,1.0);len=l1+l2;sm=l1>l2?0.5*l1:1.0-0.5*l2;}
   }
   if(len<=0.0) discard;
-  float tC=len*vB.z;
+  // vB.z < 0 marks a footprint pressed in place (a slanted stadium, not a sweep): every pixel it covers
+  // gets the full time, so its edge is as crisp as a moving stroke's
+  float tC=vB.z<0.0?-vB.z:len*vB.z;
   vec2 dv=p1-p0; float dl=length(dv);
   // direction eased from the previous segment's (vC.z) to this one's (vC.w): continuous along the curve
   float ang=mix(vC.z,vC.w,sm);
@@ -720,7 +722,7 @@ class InkEngine {
   _gridAdd(s, o) {
     const g = this.grid, cs = g.cs, st = this.stroke;
     const x0 = s[o], y0 = s[o + 1], x1 = s[o + 2], y1 = s[o + 3], r = Math.max(s[o + 4], s[o + 5]);
-    const len = Math.hypot(x1 - x0, y1 - y0), dw = st.wk * s[o + 7] * s[o + 6] * (2 * r) / (len + 2 * r);
+    const len = Math.hypot(x1 - x0, y1 - y0), dw = st.wk * s[o + 7] * Math.abs(s[o + 6]) * (2 * r) / (len + 2 * r);
     if (dw <= 0) return;
     const a = clamp(Math.floor((Math.min(x0, x1) - r) / cs), 0, g.gw - 1), b = clamp(Math.floor((Math.max(x0, x1) + r) / cs), 0, g.gw - 1);
     const c = clamp(Math.floor((Math.min(y0, y1) - r) / cs), 0, g.gh - 1), d = clamp(Math.floor((Math.max(y0, y1) + r) / cs), 0, g.gh - 1);
