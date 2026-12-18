@@ -76,7 +76,12 @@ class Brush {
     // which squares it off instead of rounding it
     if (i > 0) {
       const ax = P1.x - P0.x, ay = P1.y - P0.y, bx = P2.x - P1.x, by = P2.y - P1.y, la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
-      if (la > 1 && lb > 1 && (ax * bx + ay * by) / (la * lb) < 0.5 && this.vmm < (c.feel ? c.feel.fast : 250) * 0.6) this._foot(P1.x, P1.y, 0.85);
+      // only a real corner: both legs long enough (a slow finger's jitter makes sharp angles between tiny
+      // steps), and not again right after one — each extra footprint adds ink and water
+      const legs = 0.3 * c.R;
+      if (la > legs && lb > legs && this.arc - (this.cornerArc ?? -1e9) > 1.5 * c.R && (ax * bx + ay * by) / (la * lb) < 0.5 && this.vmm < (c.feel ? c.feel.fast : 250) * 0.6) {
+        this._foot(P1.x, P1.y, 0.85); this.cornerArc = this.arc;
+      }
     }
     for (let j = 1; j <= n; j++) {
       const q = j === n ? P2 : crPoint(P0, P1, P2, P3, j / n);
@@ -148,7 +153,7 @@ class Brush {
     const dry = clamp(c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.4, 0.02, this.L)) + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
     // a brush resting in one place keeps feeding ink into the paper; F.wet sets how fast that pool grows
     // …but the pool stops spreading after a moment, so a long 溜め doesn't grow into a round puddle
-    const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p) * (F.wet + (1 - F.wet) * smooth(0, F.thick, this.vmm)) / (1 + 2.6 * this.still);
+    const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p) * (F.wet + (1 - F.wet) * smooth(0, F.thick, this.vmm)) * (len < 0.12 * c.R ? 0.06 + 0.94 * Math.exp(-this.still / 0.12) : 1); // resting: water stops coming almost at once, so a 溜め doesn't bleed a grey ring
     const mm2 = (2 * r * len + Math.PI * r * r * dt * 2.2) / (c.ppm * c.ppm);
     this.L = Math.max(0, this.L - mm2 * (0.35 + 0.65 * flow / c.flow) / c.cap);
     if (this.n >= 1024) this._flush();
@@ -169,7 +174,7 @@ class Brush {
     if (this.n >= 1024) this._flush();
     const o = this.n * 16, b = this.buf, a = Math.atan2(this.dir[1], this.dir[0]);
     b[o] = x - lx; b[o + 1] = y - ly; b[o + 2] = x + lx; b[o + 3] = y + ly;
-    b[o + 4] = r; b[o + 5] = r; b[o + 6] = 0.03; b[o + 7] = c.flow * 0.25;
+    b[o + 4] = r; b[o + 5] = r; b[o + 6] = 0.02; b[o + 7] = c.flow * 0.08;
     b[o + 8] = this.dPrev; b[o + 9] = this.dPrev; b[o + 10] = a; b[o + 11] = a;
     b[o + 12] = this.arc; b[o + 13] = 0; b[o + 14] = this.p; b[o + 15] = this.still;
     this.n++;
