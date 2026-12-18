@@ -1,5 +1,5 @@
 Web書道明朝 (WebShodo Mincho) — webshodo-mincho-400.woff2 / webshodo-mincho-700.woff2
-A subset of 夜永オールド明朝 (Yonaga Old Mincho) Regular / Bold by イチ (ichi), https://branch-nuts.booth.pm/
+A subset of 夜永オールド明朝 (Yonaga Old Mincho) Bold / Black by イチ (ichi), https://branch-nuts.booth.pm/
 which is based on ZEN Old Mincho (A-1 Corporation) and Source Han Serif (Adobe / Google).
 Renamed because "夜永" / "Yonaga" is a Reserved Font Name. Full original fonts: fonts-src/yonaga/ in the source repository.
 

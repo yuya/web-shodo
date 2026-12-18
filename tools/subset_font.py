@@ -51,8 +51,10 @@ def rename(font, style):
 def main():
     text = charset()
     os.makedirs(OUT, exist_ok=True)
-    for style, weight in (('Regular', 400), ('Bold', 700)):
-        src = os.path.join(SRC, f'YonagaOldMincho-{style}.ttf')
+    # one step heavier than the names say: the page's normal text (400) uses the Bold cut and its bold
+    # (700) the Black cut — the Regular is too thin on a phone screen
+    for style, weight, cut in (('Regular', 400, 'Bold'), ('Bold', 700, 'Black')):
+        src = os.path.join(SRC, f'YonagaOldMincho-{cut}.ttf')
         opts = subset.Options(); opts.flavor = 'woff2'; opts.layout_features = ['*']; opts.name_IDs = ['*']; opts.name_languages = ['*']; opts.notdef_outline = True
         font = TTFont(src)
         sub = subset.Subsetter(opts); sub.populate(text=text); sub.subset(font)
@@ -63,7 +65,7 @@ def main():
     with open(os.path.join(SRC, 'ofLicense.txt'), encoding='utf-8') as fh: lic = fh.read()
     with open(os.path.join(OUT, 'OFL.txt'), 'w', encoding='utf-8') as fh:
         fh.write('Web書道明朝 (WebShodo Mincho) — webshodo-mincho-400.woff2 / webshodo-mincho-700.woff2\n'
-                 'A subset of 夜永オールド明朝 (Yonaga Old Mincho) Regular / Bold by イチ (ichi), https://branch-nuts.booth.pm/\n'
+                 'A subset of 夜永オールド明朝 (Yonaga Old Mincho) Bold / Black by イチ (ichi), https://branch-nuts.booth.pm/\n'
                  'which is based on ZEN Old Mincho (A-1 Corporation) and Source Han Serif (Adobe / Google).\n'
                  'Renamed because "夜永" / "Yonaga" is a Reserved Font Name. Full original fonts: fonts-src/yonaga/ in the source repository.\n\n'
                  'Copyright (c) 2023, ichi, with Reserved Font Name \'Yonaga\'.\n\n' + lic)

@@ -94,6 +94,6 @@ npm run dev      # http://localhost:8787 （R2 はローカルで模擬されま
 
 ## 画面の書体（Web書道明朝）
 
-UI は「夜永オールド明朝」（イチ／SIL OFL 1.1、原本は `fonts-src/yonaga/`）を、このサイトの文言に使う文字だけに絞った WOFF2（約140KB×2）で表示します。OFL の予約フォント名「夜永 / Yonaga」は改変版に使えないため、名前は「WebShodo Mincho / Web書道明朝」に変えています。ライセンスは `public/fonts/OFL.txt`。
+UI は「夜永オールド明朝」（イチ／SIL OFL 1.1、原本は `fonts-src/yonaga/`）の Bold（通常の文字）と Black（太字）を、このサイトの文言に使う文字だけに絞った WOFF2（約140KB×2）で表示します。OFL の予約フォント名「夜永 / Yonaga」は改変版に使えないため、名前は「WebShodo Mincho / Web書道明朝」に変えています。ライセンスは `public/fonts/OFL.txt`。
 
 UI の文言を変えたら `python3 tools/subset_font.py`（要 `pip install fonttools brotli`）で作り直してください。入っていない文字（お手本の入力欄など）は端末の明朝体で表示されます。
