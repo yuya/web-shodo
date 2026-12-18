@@ -60,11 +60,14 @@ const FEELS = {
   brisk: { thick: 15, fast: 400, min: 0.4, press: 1.0, wet: 0.7 },
   old: { thick: 40, fast: 1000, min: 0.36, press: 0.8, wet: 1.0 },
 };
-const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, { thick: 8, fast: 250, min: 0.45, press: 1.6, wet: 0.5 }), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, tipsSeen: false };
+const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, { thick: 8, fast: 250, min: 0.45, press: 1.6, wet: 0.5 }), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false };
 
 const KEY = 'kakizome.v1';
+// ?play=<id>: replay a shared work's strokes (the 書いているところ on its page). Nothing is read from or
+// written to this browser's own sheet and settings in that mode.
+const PLAY_ID = (location.search.match(/[?&]play=([A-Za-z0-9]{10})(?:&|$)/) || [])[1] || '';
 let S;
-try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
+try { S = PLAY_ID ? null : JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
 S = Object.assign({}, DEF, S || {});
 S.guide = Object.assign({}, DEF.guide, (S && S.guide) || {});
 S.seal = Object.assign({}, DEF.seal, (S && S.seal) || {});
@@ -78,9 +81,10 @@ if (!S.feel || typeof S.feel !== 'object') S.feel = Object.assign({}, DEF.feel);
 const DEBUG = /(?:^|[?&])debug(?:-mode)?(?:=(?!0|false)|&|$)/.test(location.search);
 for (const k of ['thick', 'fast', 'min', 'press', 'wet']) if (!(S.feel[k] > 0)) S.feel[k] = FEELS.std[k];
 if (!DEBUG) Object.assign(S.feel, FEELS.std, { preset: 'std', hud: false });
+if (PLAY_ID) { S.guide.show = false; S.tipsSeen = true; S.shareMotion = false; }
 if ((S.v || 1) < 2) { S.bstep = clamp(S.bstep - 1, 1, STEPS); S.harai = true; S.v = 2; }
 if (!GFONTS[S.guide.font]) S.guide.font = 'kaisho';
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
+const save = () => { if (PLAY_ID) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('ink');
@@ -467,13 +471,14 @@ function frame() {
   acc += Math.min(0.1, (now - lastT) / 1000); lastT = now;
   if (brush && stab) stabAdvance(now);
   if (brush) brush.update(now, false);
+  if (play.on) playTick(now);
   if (brush && S.feel.hud) { const h = $('hud'); h.hidden = false; h.textContent = `${Math.round(brush.vmm)} mm/秒 ・ 太さ ${Math.round(brush.p * 100)}% ・ 溜め ${Math.round(brush.press * 100)}%`; }
   let n = 0;
   while (acc >= STEP && n < 3) { eng.step(rand, scratch); acc -= STEP; n++; }
   if (n === 3) acc = Math.min(acc, STEP);
   if (eng.dirty || needDraw) { eng.render(viewUniforms(), 0); needDraw = false; }
   if (view.z > 1.05 && (brush || eng.isBusy() || miniStale)) miniThumb();
-  if (brush || eng.isBusy()) {
+  if (brush || eng.isBusy() || play.on) {
     kick();
     // ink still running (drips, wet pools): keep a recent copy too, so a reload doesn't lose the stroke
     if (!brush && sheetChanged && now - lastSaveT > 3000) { lastSaveT = now; saveSheet(true); }
@@ -552,6 +557,7 @@ function cancelStroke() {
   brush = null; stab = null; strokeId = null; tlCancel(); eng.cancelRecord(); updateUndo(); kick();
 }
 canvas.addEventListener('pointerdown', (e) => {
+  if (PLAY_ID) return; // replay only
   if (!eng || (e.pointerType === 'mouse' && e.button !== 0)) return;
   e.preventDefault();
   try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
@@ -655,6 +661,7 @@ function doRedo() { if (brush) return; if (eng.redo()) { tlRedo(); sheetChanged 
 $('undoBtn').addEventListener('click', doUndo);
 $('redoBtn').addEventListener('click', doRedo);
 document.addEventListener('keydown', (e) => {
+  if (PLAY_ID) return;
   if (!eng || e.target.closest('input, textarea, select')) return;
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); }
@@ -800,6 +807,7 @@ $('sealText').value = S.seal.text;
 $('sealText').addEventListener('input', (e) => { S.seal.text = e.target.value; save(); guideSoon(); });
 segment('sealStyle', [['haku', '白文'], ['shu', '朱文']], () => S.seal.style, v => { S.seal.style = v; save(); guideSoon(); });
 paintSealRows();
+toggle('shareMotion', () => S.shareMotion, v => { S.shareMotion = v; save(); });
 // one-line fields close the keyboard on Enter; the お手本 textarea keeps Enter for line breaks.
 // Skip while the IME is composing (the Enter that confirms 変換 must not count).
 document.querySelectorAll('input.field').forEach(f => f.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) e.target.blur(); }));
@@ -1079,7 +1087,9 @@ async function openShare() {
   if (shareOgUrl) URL.revokeObjectURL(shareOgUrl);
   shareOgUrl = URL.createObjectURL(ogB); $('ogImg').src = shareOgUrl;
   needDraw = true; kick();
-  shareBlobs = { ogB, imgB };
+  let tlB = null; try { tlB = await tlPack(); } catch (e) { tlB = null; }
+  shareBlobs = { ogB, imgB, tl: tlB };
+  $('motionRow').hidden = !tlB;
   if (sharesToday() >= DAILY_SHARES) { note.textContent = `共有できるのは1日${DAILY_SHARES}件までです。明日またお試しください。`; return; }
   note.textContent = 'リンクを送ると、この画像つきで表示されます。';
   mk.disabled = false;
@@ -1090,6 +1100,7 @@ $('shareMake').addEventListener('click', async () => {
   mk.disabled = true; note.textContent = 'リンクをつくっています…';
   try {
     const fd = new FormData(); fd.append('og', shareBlobs.ogB, 'og.jpg');
+    if (S.shareMotion && shareBlobs.tl) fd.append('tl', shareBlobs.tl, 'strokes.bin');
     fd.append('img', shareBlobs.imgB, shareBlobs.imgB.type === 'image/webp' ? 'img.webp' : 'img.jpg');
     const res = await fetch('api/share', { method: 'POST', body: fd });
     const j = await res.json().catch(() => ({}));
@@ -1098,7 +1109,7 @@ $('shareMake').addEventListener('click', async () => {
     if (j.delKey) { const a = myShares(); a.push({ id: j.id, url: j.url, og: j.og, key: j.delKey, at: new Date().toISOString(), exp: j.expires }); setShares(a); }
     const exp = j.expires ? new Date(j.expires) : new Date(Date.now() + SHARE_DAYS * 864e5);
     note.textContent = `リンクができました。${exp.getMonth() + 1}月${exp.getDate()}日まで表示されます。`;
-    mk.hidden = true; $('shareConsent').hidden = true;
+    mk.hidden = true; $('shareConsent').hidden = true; $('motionRow').hidden = true;
     const go = $('shareGo'), cp = $('shareCopy');
     cp.hidden = false; cp.disabled = false; cp.textContent = 'リンクをコピー';
     go.hidden = !navigator.share; go.disabled = false;
@@ -1154,7 +1165,7 @@ $('shareCopy').addEventListener('click', async () => {
   } catch (e) { $('shareNote').textContent = shareUrl; } // couldn't copy: show the link so it can be selected
 });
 $('shareBtn').addEventListener('click', openShare);
-if (OWN_SITE && location.protocol !== 'file:') {
+if (OWN_SITE && location.protocol !== 'file:' && !PLAY_ID) {
   fetch('api/health').then(r => r.ok ? r.json() : null).then(j => {
     if (!j) return;
     if (j.ok === true) $('shareBtn').hidden = false;
@@ -1174,6 +1185,7 @@ const idbDo = async (mode, fn) => { const db = await idb(); return new Promise((
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveSheet, 400); }
 let lastSaveT = 0;
 async function saveSheet(keepFlag) {
+  if (PLAY_ID) return;
   if (!eng || !eng.kind || brush || !window.indexedDB) return;
   lastSaveT = performance.now();
   if (!keepFlag) sheetChanged = false;
@@ -1188,6 +1200,7 @@ async function saveSheet(keepFlag) {
   } catch (e) { console.warn('save failed', e); }
 }
 async function restoreSheet() {
+  if (PLAY_ID) return;
   if (!window.indexedDB || !window.createImageBitmap) return;
   try {
     const v = await idbDo('readonly', st => st.get('sheet'));
@@ -1204,6 +1217,142 @@ async function restoreSheet() {
 const flushSave = () => { if (sheetChanged || (eng && eng.isBusy && eng.isBusy())) { clearTimeout(saveTimer); saveSheet(); } };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 window.addEventListener('pagehide', flushSave);
+
+
+/* ---------- 書いているところ: the strokes shared with a work, replayed on its page ---------- */
+// Packed as gzip JSON. Positions in 1/20 mm, times in ms, pressure in 1/100, all delta-coded per stroke;
+// each stroke keeps the settings it was written with (paper, brush, ink, …), nothing else.
+async function tlPack() {
+  const { recs, base } = tlPlan();
+  if (base || !recs.length || recs.length > 400 || !window.CompressionStream) return null; // a restored sheet can't be replayed
+  const out = { v: 1, paper: S.paper, seal: S.seal.on ? { chars: sealChars().join(''), style: S.seal.style } : null, recs: [] };
+  for (const r of recs) {
+    let px = 0, py = 0, pt = 0;
+    const ev = r.ev.map((e) => {
+      if (e[0] === 'b') { px = Math.round(e[1] * 20); py = Math.round(e[2] * 20); pt = 0; return ['b', px, py, Math.round((e[4] ?? -1) * 100), Math.round(e[5] || 0)]; }
+      if (e[0] === 'a') { const x = Math.round(e[1] * 20), y = Math.round(e[2] * 20), t = Math.round(e[3]); const d = [x - px, y - py, t - pt, Math.round((e[4] ?? -1) * 100)]; px = x; py = y; pt = t; return d; }
+      if (e[0] === 's') return ['s', Math.round(e[1])];
+      return ['e', Math.round(e[1])];
+    });
+    out.recs.push({ s: r.s, pen: r.pen ? 1 : 0, cpm: +(+r.cpm).toFixed(4), ev });
+  }
+  const blob = await new Response(new Blob([JSON.stringify(out)]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  return blob.size <= 250 * 1024 ? blob : null;
+}
+
+const num = (v, a, b, d) => (typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : d);
+// someone else's data: rebuild every setting from known values, with the defaults for anything odd
+function tlSettingsSafe(s0, paper) {
+  const s = s0 && typeof s0 === 'object' ? s0 : {}, f = s.feel && typeof s.feel === 'object' ? s.feel : {};
+  return {
+    paper, bstep: Math.round(num(s.bstep, 1, STEPS, DEF.bstep)),
+    ink: s.ink === 'custom' || INKS.some(i => i.id === s.ink) ? s.ink : 'sumi',
+    custom: /^#[0-9a-f]{6}$/i.test(s.custom || '') ? s.custom : DEF.custom,
+    density: num(s.density, 0, 1, DEF.density), amount: num(s.amount, 0, 1, DEF.amount), bleed: num(s.bleed, 0, 1, DEF.bleed),
+    kasure: num(s.kasure, 0, 1, DEF.kasure), splatter: !!s.splatter, drops: !!s.drops, vertical: !!s.vertical, harai: s.harai !== false,
+    feel: { thick: num(f.thick, 1, 80, 8), fast: num(f.fast, 20, 3000, 250), min: num(f.min, 0.1, 1, 0.45), press: num(f.press, 0.1, 5, 1.6), wet: num(f.wet, 0, 2, 0.5), lean: num(f.lean, 0, 1, 0.85) },
+  };
+}
+async function tlUnpack(blob) {
+  const rd = blob.stream().pipeThrough(new DecompressionStream('gzip')).getReader(), parts = []; let n = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (n > 4e6) throw new Error('too big'); parts.push(value); }
+  const d = JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+  if (!d || d.v !== 1 || !PAPERS[d.paper] || !Array.isArray(d.recs) || d.recs.length > 400) throw new Error('bad data');
+  const k = PAPERS[d.paper], lim = (v, hi) => num(v, -hi, hi * 2, 0);
+  let total = 0;
+  const recs = d.recs.map((r) => {
+    if (!r || !Array.isArray(r.ev) || r.ev.length < 2 || (total += r.ev.length) > 300000) throw new Error('bad stroke');
+    let x = 0, y = 0, t = 0;
+    const ev = [];
+    for (const e of r.ev) {
+      if (!Array.isArray(e)) continue;
+      if (e[0] === 'b') { x = num(e[1], -1e6, 1e6, 0); y = num(e[2], -1e6, 1e6, 0); t = 0; ev.push(['b', lim(x / 20, k.w), lim(y / 20, k.h), 0, num(e[3], -100, 100, -100) / 100, num(e[4], 0, 400, 0)]); }
+      else if (e[0] === 's') ev.push(['s', num(e[1], 0, 400, 0)]);
+      else if (e[0] === 'e') ev.push(['e', num(e[1], 0, 600000, t)]);
+      else { x += num(e[0], -1e5, 1e5, 0); y += num(e[1], -1e5, 1e5, 0); t += num(e[2], 0, 60000, 16); ev.push(['a', lim(x / 20, k.w), lim(y / 20, k.h), t, num(e[3], -100, 100, -100) / 100]); }
+    }
+    if (ev[0][0] !== 'b') throw new Error('bad stroke');
+    if (ev[ev.length - 1][0] !== 'e') ev.push(['e', t]);
+    return { s: tlSettingsSafe(r.s, d.paper), pen: !!r.pen, cpm: num(r.cpm, 0.2, 40, 3), ev };
+  });
+  const seal = d.seal && typeof d.seal.chars === 'string' ? { chars: Array.from(d.seal.chars).slice(0, 4).join(''), style: d.seal.style === 'shu' ? 'shu' : 'haku' } : null;
+  return { paper: d.paper, seal, recs };
+}
+
+var play = { on: false, recs: [], i: 0, B: null, local: 0, ei: 0, ended: false, wait: 0, speed: 1, paused: false, last: 0, clock: 0, seal: null };
+const PLAY_GAP = 0.45, PLAY_TAIL = 0.8;
+async function playLoad(id) {
+  const ui = document.createElement('div'); ui.className = 'playbar glass'; ui.id = 'playbar';
+  ui.innerHTML = '<button id="pbPlay" aria-label="一時停止"><svg viewBox="0 0 16 16"><path d="M4 2h3v12H4zM9 2h3v12H9z"/></svg></button>'
+    + '<div class="seg sm" id="pbSpeed" role="radiogroup" aria-label="速さ"></div>'
+    + '<button id="pbAgain" aria-label="もう一度"><svg viewBox="0 0 16 16"><path d="M8 2a6 6 0 1 1-5.6 3.9l1.6.7A4.3 4.3 0 1 0 8 3.7V6L4.5 3 8 0z"/></svg></button>'
+    + '<span id="pbNote">読み込み中…</span>';
+  document.body.appendChild(ui);
+  try {
+    const r = await fetch(`i/${id}/strokes.bin`);
+    if (!r.ok) throw new Error('http ' + r.status);
+    const d = await tlUnpack(await r.blob());
+    play.recs = d.recs; play.seal = d.seal;
+    S.paper = d.paper; S.seal = d.seal ? { on: true, text: d.seal.chars, style: d.seal.style } : { on: false, text: '', style: 'haku' };
+    setupPaper();
+    if (d.seal) sealFontReady();
+    segment('pbSpeed', [['1', '1×'], ['2', '2×'], ['4', '4×']], () => String(play.speed), v => { play.speed = +v; });
+    $('pbPlay').addEventListener('click', () => { if (!play.on) playStart(); else { play.paused = !play.paused; paintPlay(); } });
+    $('pbAgain').addEventListener('click', playStart);
+    playStart();
+  } catch (e) {
+    $('pbNote').textContent = '再生できませんでした';
+    console.warn(e);
+  }
+}
+function paintPlay() {
+  const b = $('pbPlay'), go = !play.on || play.paused;
+  b.setAttribute('aria-label', go ? '再生' : '一時停止');
+  b.innerHTML = go ? '<svg viewBox="0 0 16 16"><path d="M4 2v12l10-6z"/></svg>' : '<svg viewBox="0 0 16 16"><path d="M4 2h3v12H4zM9 2h3v12H9z"/></svg>';
+  $('pbNote').textContent = play.on ? `${Math.min(play.i + 1, play.recs.length)} / ${play.recs.length} 画` : '書き終わり';
+}
+function playStart() {
+  setupPaper(); eng.setSeal(null); $('playbar').classList.remove('done');
+  Object.assign(play, { on: true, i: 0, B: null, local: 0, ei: 0, ended: false, wait: 0.5, paused: false, last: performance.now(), clock: 0 });
+  paintPlay(); kick();
+}
+function playTick(now) {
+  const dt = Math.min(0.1, (now - play.last) / 1000) * play.speed; play.last = now;
+  if (play.paused) return;
+  play.clock += dt;
+  if (play.wait > 0) { play.wait -= dt; return; }
+  const r = play.recs[play.i];
+  if (!r) { // done: let the ink settle, then press the seal
+    play.on = false; paintPlay();
+    setTimeout(async () => {
+      if (play.on) return;
+      $('playbar').classList.add('done'); // tuck the controls aside so the finished sheet (and seal) shows
+      if (!play.seal) return;
+      try { await sealFontReady(); if (!play.on) { eng.setSeal(sealMask(eng.W, eng.H, eng.kind)); needDraw = true; kick(); } } catch (e) { console.warn('seal', e); }
+    }, PLAY_TAIL * 1000);
+    return;
+  }
+  const ev = r.ev, T0 = 1e7;
+  if (!play.B) {
+    eng.params = simParams(r.s); eng.setVertical(!!r.s.vertical);
+    // sizes follow the paper (mm), so the stroke comes out the same on any screen
+    const cfg = strokeCfg(r.pen, r.s, eng, eng.ppm / r.cpm), b0 = ev[0];
+    play.B = new Brush(eng, cfg, b0[1] * eng.ppm, b0[2] * eng.ppm, T0, b0[4], b0[5]);
+    play.ei = 1; play.local = 0; play.ended = false; paintPlay();
+  }
+  play.local += dt;
+  const B = play.B, ms = play.local * 1000;
+  while (play.ei < ev.length && ev[play.ei][0] !== 'e' && (ev[play.ei][0] === 's' || ev[play.ei][3] <= ms)) {
+    const e = ev[play.ei++];
+    if (e[0] === 'a') B.add(e[1] * eng.ppm, e[2] * eng.ppm, T0 + e[3], e[4]); else B.touchSize(e[1]);
+  }
+  B.update(T0 + ms, false);
+  if (play.ei < ev.length && ev[play.ei][0] === 'e' && ev[play.ei][1] <= ms) {
+    B.end(T0 + ev[play.ei][1]);
+    play.B = null; play.i++; play.wait = PLAY_GAP;
+  }
+  needDraw = true;
+}
 
 /* ---------- tips ---------- */
 const TIP_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M4 18c4-1 7-4 9-9l2-5 2 1-2 5c-2 5-5 8-11 9z"/></svg>';
@@ -1226,10 +1375,12 @@ renderDock();
 if (eng) {
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast('画面を読み込み直してください', 6000); });
   readBg();
+  if (PLAY_ID) document.body.classList.add('play');
   setupPaper();
   paintInkUI();
   restoreSheet();
+  if (PLAY_ID) playLoad(PLAY_ID);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { needDraw = true; kick(); });
-  if (!S.tipsSeen) setTimeout(() => toast('ゆっくり書くと太く、速く払うとかすれます', 5200), 600);
+  if (!S.tipsSeen && !PLAY_ID) setTimeout(() => toast('ゆっくり書くと太く、速く払うとかすれます', 5200), 600);
 }
 /*__TEST__*/

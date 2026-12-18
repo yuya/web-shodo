@@ -18,6 +18,6 @@ export async function onRequestPost({ request, env }) {
     const want = head.customMetadata && head.customMetadata.del;
     if (!want || !body.key || (await sha256hex(String(body.key))) !== want) return json({ error: 'wrong_key' }, 403);
   }
-  await bucket.delete([`s/${id}/og.jpg`, `s/${id}/img.webp`, `s/${id}/img.jpg`]);
+  await bucket.delete([`s/${id}/og.jpg`, `s/${id}/img.webp`, `s/${id}/img.jpg`, `s/${id}/strokes.bin`]);
   return json({ ok: true, id, by: admin ? 'admin' : 'owner' });
 }

@@ -4,7 +4,7 @@ import { expired } from '../../_retention.js';
 import { findShare } from '../../_store.js';
 
 const ID = /^[A-Za-z0-9]{10}$/;
-const FILES = new Set(['og.jpg', 'img.jpg', 'img.webp']);
+const FILES = new Set(['og.jpg', 'img.jpg', 'img.webp', 'strokes.bin']);
 
 export async function onRequestGet({ params, env }) {
   const { id, file } = params;
