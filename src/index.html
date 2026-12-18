@@ -18,22 +18,26 @@
 <meta name="theme-color" content="#f2f2f7">
 <meta name="claude:search" content="書道の書き初めを、指やペンで半紙に書けるウェブアプリ。一画ずつ書いて取り消し・やり直しができ、墨のにじみ、かすれ、垂れ、飛び散りまで本物のように再現する。細筆から極太の大筆、墨や朱などの色を選べ、半紙の下にお手本の文字を透かしてなぞって練習できる。習字、毛筆、Japanese calligraphy, shodo, sumi ink brush.">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@5.3.3/400.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@5.3.3/700.css">
+<link rel="preload" href="fonts/webshodo-mincho-400.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* UI typeface: Web書道明朝 = 夜永オールド明朝 (イチ, SIL OFL 1.1) cut down to the characters this site uses; see /fonts/OFL.txt */
+@font-face{font-family:"WebShodo Mincho";src:url(fonts/webshodo-mincho-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"WebShodo Mincho";src:url(fonts/webshodo-mincho-700.woff2) format("woff2");font-weight:700;font-display:swap}
+</style>
 <style>
 /*
 VOICE   quiet and tactile — a writing desk on New Year's morning
 IDEA    a sheet of 半紙 laid on the desk; the controls are the brush rest beside it
 PICTURE the paper itself with live, wet ink, filling the stage
 COLOUR  system greys; ink is the only colour; 朱 (seal red) only for the primary action
-TYPE    LINE Seed JP 400 / 700 · LAYOUT nav bar · paper · floating tool dock
+TYPE    Web書道明朝 (夜永オールド明朝 subset, OFL) 400 / 700 · LAYOUT nav bar · paper · floating tool dock
 */
 :root{color-scheme:light dark;
 --desk:#f2f2f7;--sheet:#f2f2f7;--cell:#fff;--label:#000;--label-2:rgba(60,60,67,.73);--label-3:rgba(60,60,67,.3);--sep:rgba(60,60,67,.29);
 --fill:rgba(120,120,128,.2);--fill-2:rgba(120,120,128,.12);--track:rgba(118,118,128,.12);--seg:#fff;--sw-off:#e9e9eb;--green:#34c759;--red:#ff3b30;
 --accent:#c03c26;--accent-text:#a9341d;--glass:rgba(255,255,255,.74);--glass-line:rgba(255,255,255,.75);--glass-hi:rgba(255,255,255,.85);
 --shadow:0 10px 30px rgba(0,0,0,.1),0 1px 4px rgba(0,0,0,.07);--scrim:rgba(0,0,0,.18);
---font:"LINE Seed JP",-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;--ease:cubic-bezier(.32,.72,0,1)}
+--font:"WebShodo Mincho","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;--ease:cubic-bezier(.32,.72,0,1)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--desk:#000000;--sheet:#1c1c1e;--cell:#2c2c2e;--label:#fff;--label-2:rgba(235,235,245,.6);--label-3:rgba(235,235,245,.3);--sep:rgba(84,84,88,.6);--fill:rgba(120,120,128,.36);--fill-2:rgba(120,120,128,.24);--track:rgba(118,118,128,.24);--seg:#636366;--sw-off:#39393d;--green:#30d158;--red:#ff453a;--accent:#c8422c;--accent-text:#ff7b63;--glass:rgba(36,36,38,.74);--glass-line:rgba(255,255,255,.12);--glass-hi:rgba(255,255,255,.1);--shadow:0 10px 30px rgba(0,0,0,.5),0 1px 4px rgba(0,0,0,.4);--scrim:rgba(0,0,0,.4)}}
 :root[data-theme=dark]{color-scheme:dark;--desk:#000000;--sheet:#1c1c1e;--cell:#2c2c2e;--label:#fff;--label-2:rgba(235,235,245,.6);--label-3:rgba(235,235,245,.3);--sep:rgba(84,84,88,.6);--fill:rgba(120,120,128,.36);--fill-2:rgba(120,120,128,.24);--track:rgba(118,118,128,.24);--seg:#636366;--sw-off:#39393d;--green:#30d158;--red:#ff453a;--accent:#c8422c;--accent-text:#ff7b63;--glass:rgba(36,36,38,.74);--glass-line:rgba(255,255,255,.12);--glass-hi:rgba(255,255,255,.1);--shadow:0 10px 30px rgba(0,0,0,.5),0 1px 4px rgba(0,0,0,.4);--scrim:rgba(0,0,0,.4)}
 :root[data-theme=light]{color-scheme:light}
@@ -424,6 +428,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       <p>運営：yuya（<a href="https://web-shodo.yuya.im/" target="_blank" rel="noopener">web-shodo.yuya.im</a>）</p>
       <p>ご意見・不具合・削除のご依頼は<a href="report.html" target="_blank" rel="noopener">お問い合わせフォーム</a>からどうぞ。</p>
       <p>書体：楷書・行書・古風は Yuji Syuku / Yuji Mai / Yuji Boku（SIL Open Font License）、玉ねぎ激・桜鯰は各作者の利用規約の範囲で、文字の画像としてのみ使っています。</p>
+      <p>画面の文字：夜永オールド明朝（イチ／SIL Open Font License 1.1）を、このサイトで使う文字だけに絞って「Web書道明朝」という名前で使っています（<a href="fonts/OFL.txt" target="_blank" rel="noopener">ライセンス</a>）。</p>
     </div></div>
     <p class="gh">免責</p>
     <div class="grp"><div class="txt">

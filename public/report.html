@@ -5,10 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>報告・お問い合わせ - Web書道</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@5.3.3/400.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@5.3.3/700.css">
+<link rel="preload" href="/fonts/webshodo-mincho-400.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--label:#000;--label-2:rgba(60,60,67,.73);--sep:rgba(60,60,67,.29);--accent:#c03c26;font-family:"LINE Seed JP",-apple-system,"Hiragino Sans",sans-serif}
+/* UI typeface: Web書道明朝 = 夜永オールド明朝 (イチ, SIL OFL 1.1) cut down to the characters this site uses; see /fonts/OFL.txt */
+@font-face{font-family:"WebShodo Mincho";src:url(/fonts/webshodo-mincho-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"WebShodo Mincho";src:url(/fonts/webshodo-mincho-700.woff2) format("woff2");font-weight:700;font-display:swap}
+</style>
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--label:#000;--label-2:rgba(60,60,67,.73);--sep:rgba(60,60,67,.29);--accent:#c03c26;font-family:"WebShodo Mincho","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
 @media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--label:#fff;--label-2:rgba(235,235,245,.6);--sep:rgba(84,84,88,.65);--accent:#c8422c}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--label);padding:max(20px,env(safe-area-inset-top)) 16px 32px}

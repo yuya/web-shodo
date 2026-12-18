@@ -996,7 +996,7 @@ function ogCanvas(work) {
   x.save(); x.shadowColor = 'rgba(60,45,25,.28)'; x.shadowBlur = 24; x.shadowOffsetY = 6;
   x.fillStyle = '#fff'; x.fillRect(ox, oy, w, h); x.restore();
   x.imageSmoothingQuality = 'high'; x.drawImage(work, b.x, b.y, b.w, b.h, ox, oy, w, h);
-  x.fillStyle = 'rgba(70,60,45,.75)'; x.font = '700 28px "LINE Seed JP",sans-serif'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
+  x.fillStyle = 'rgba(70,60,45,.75)'; x.font = '700 30px "WebShodo Mincho","Hiragino Mincho ProN",serif'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
   x.fillText('Web書道', W - 34, H - 30);
   return c;
 }
@@ -1080,6 +1080,7 @@ async function openShare() {
   // the uploaded image only backs the share page, so it is kept small for R2 (long side 1280 px);
   // 「写真に保存」 renders its own full-resolution image separately
   const SHARE_MAX = 1280;
+  try { await document.fonts.load('700 30px "WebShodo Mincho"', 'Web書道'); } catch (e) {}
   const work = workCanvas(Math.min(SHARE_MAX / eng.H, SHARE_MAX / eng.W));
   const og = ogCanvas(work);
   const [ogB, imgB] = await Promise.all([toBlob(og, 'image/jpeg', 0.82), shareImageBlob(work)]);
