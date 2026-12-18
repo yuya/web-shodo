@@ -74,9 +74,9 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="wor
   function go() {
     fig.style.maxWidth = 'min(560px, calc(72dvh * ' + img.naturalWidth + ' / ' + img.naturalHeight + '))';
     var f = document.createElement('iframe');
-    f.title = '書いているところの再生'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+    f.title = '書いているところの再生'; 
     f.src = '/?play=${id}&img=' + encodeURIComponent(img.currentSrc || img.src);
-    f.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .4s;pointer-events:none;box-shadow:none;background:transparent';
+    f.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .4s;box-shadow:none;background:transparent';
     fig.appendChild(f);
     addEventListener('message', function (e) {
       if (e.origin !== location.origin || !e.data) return;

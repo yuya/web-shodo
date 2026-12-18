@@ -64,6 +64,8 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .consent b,.about b{color:var(--label);font-weight:700}
 /* ?play=: the replay of a shared work, shown inside its page */
 body.play .nav,body.play #dock,body.play .mini{display:none!important}
+.pbagain{position:fixed;right:10px;bottom:10px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--label);z-index:5;padding:0}
+.pbagain[hidden]{display:none}.pbagain svg{width:20px;height:20px;fill:currentColor}
 .playfin{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;opacity:0;pointer-events:none}
 body.play .stage{background:transparent}
 .mi:disabled{opacity:.35;cursor:default}

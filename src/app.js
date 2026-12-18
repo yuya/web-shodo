@@ -1234,7 +1234,7 @@ async function tlPack() {
       if (e[0] === 's') return ['s', Math.round(e[1])];
       return ['e', Math.round(e[1])];
     });
-    out.recs.push({ s: r.s, pen: r.pen ? 1 : 0, cpm: +(+r.cpm).toFixed(4), ev });
+    out.recs.push({ s: r.s, pen: r.pen ? 1 : 0, cpm: +(+r.cpm).toFixed(4), sd: typeof r.sd === 'number' ? +r.sd.toFixed(4) : undefined, ev });
   }
   const blob = await new Response(new Blob([JSON.stringify(out)]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
   return blob.size <= 250 * 1024 ? blob : null;
@@ -1273,17 +1273,17 @@ async function tlUnpack(blob) {
     }
     if (ev[0][0] !== 'b') throw new Error('bad stroke');
     if (ev[ev.length - 1][0] !== 'e') ev.push(['e', t]);
-    return { s: tlSettingsSafe(r.s, d.paper), pen: !!r.pen, cpm: num(r.cpm, 0.2, 40, 3), ev };
+    return { s: tlSettingsSafe(r.s, d.paper), pen: !!r.pen, cpm: num(r.cpm, 0.2, 40, 3), sd: num(r.sd, 0, 100, null), ev };
   });
   const seal = d.seal && typeof d.seal.chars === 'string' ? { chars: Array.from(d.seal.chars).slice(0, 4).join(''), style: d.seal.style === 'shu' ? 'shu' : 'haku' } : null;
   return { paper: d.paper, seal, recs };
 }
 
 var play = { on: false, recs: [], i: 0, B: null, local: 0, ei: 0, wait: 0, speed: 1, last: 0, seal: null, fin: null };
-const PLAY_GAP = 0.45, PLAY_TAIL = 0.3, PLAY_SHOW = 1.0, PLAY_FADE = 0.4;
-// Plays by itself and loops, like an animated GIF. The simulation never comes out exactly as the
-// original (the ink runs a little differently each time), so each round ends by fading into the
-// real finished image, holds it, then starts again from a blank sheet behind it.
+const PLAY_GAP = 0.45, PLAY_TAIL = 0.25, PLAY_FADE = 0.4, PLAY_SETTLE = 1.1;
+// Plays by itself once, then stays on the finished work; the ↺ button plays it again. The simulation
+// never comes out exactly as the original (the ink runs a little differently each time), so as the
+// last stroke settles the picture dissolves slowly into the real finished image.
 async function playLoad(id) {
   try {
     const r = await fetch(`i/${id}/strokes.bin`);
@@ -1295,7 +1295,7 @@ async function playLoad(id) {
     // sped up when longer), then about 1 s of the finished work
     const total = d.recs.reduce((a, r) => a + (r.ev[r.ev.length - 1][1] || 0) / 1000 + PLAY_GAP, 0) + 0.3;
     play.speed = Math.max(1, total / 5);
-    play.fin = finishedImage();
+    play.fin = finishedImage(); playButton();
     setupPaper();
     if (play.fin) { play.fin.style.opacity = '1'; } // the real work shows until the first round starts
     try { parent.postMessage({ shodo: 'ready' }, location.origin); } catch (e) {}
@@ -1313,8 +1313,16 @@ function finishedImage() {
   const im = document.createElement('img'); im.className = 'playfin'; im.alt = ''; im.src = u.href;
   stage.appendChild(im); return im;
 }
-function fade(to, sec) { const f = play.fin; if (!f) return Promise.resolve(); f.style.transition = `opacity ${sec}s ease`; f.style.opacity = String(to); return new Promise(r => setTimeout(r, sec * 1000)); }
+function playButton() {
+  const b = document.createElement('button'); b.id = 'pbAgain'; b.className = 'pbagain glass'; b.hidden = true;
+  b.setAttribute('aria-label', 'もう一度再生');
+  b.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1-5.6 3.9l1.6.7A4.3 4.3 0 1 0 8 3.7V6L4.5 3 8 0z"/></svg>';
+  b.addEventListener('click', () => { if (!play.on) playStart(); });
+  document.body.appendChild(b);
+}
+function fade(to, sec) { const f = play.fin; if (!f) return Promise.resolve(); f.style.transition = `opacity ${sec}s ease-in-out`; f.style.opacity = String(to); return new Promise(r => setTimeout(r, sec * 1000)); }
 async function playStart() {
+  $('pbAgain').hidden = true;
   setupPaper(); eng.setSeal(null);
   Object.assign(play, { on: true, i: 0, B: null, local: 0, ei: 0, wait: 0.3, last: performance.now() });
   await fade(0, PLAY_FADE);
@@ -1323,10 +1331,8 @@ async function playStart() {
 async function playDone() {
   await new Promise(r => setTimeout(r, PLAY_TAIL * 1000));
   if (play.seal) { try { await sealFontReady(); eng.setSeal(sealMask(eng.W, eng.H, eng.kind)); needDraw = true; kick(); } catch (e) {} }
-  await new Promise(r => setTimeout(r, 300));
-  await fade(1, PLAY_FADE);
-  await new Promise(r => setTimeout(r, PLAY_SHOW * 1000));
-  if (!document.hidden) playStart(); else document.addEventListener('visibilitychange', playStart, { once: true });
+  await fade(1, PLAY_SETTLE); // a slow dissolve reads as the ink settling, not as a cut
+  $('pbAgain').hidden = false;
 }
 function playTick(now) {
   const dt = Math.min(0.1, (now - play.last) / 1000) * play.speed; play.last = now;
@@ -1338,6 +1344,7 @@ function playTick(now) {
     eng.params = simParams(r.s); eng.setVertical(!!r.s.vertical);
     // sizes follow the paper (mm), so the stroke comes out the same on any screen
     const cfg = strokeCfg(r.pen, r.s, eng, eng.ppm / r.cpm), b0 = ev[0];
+    if (r.sd != null) cfg.seed = r.sd; // the same かすれ pattern as when it was written
     play.B = new Brush(eng, cfg, b0[1] * eng.ppm, b0[2] * eng.ppm, T0, b0[4], b0[5]);
     play.ei = 1; play.local = 0;
   }

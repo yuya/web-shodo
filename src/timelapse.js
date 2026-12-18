@@ -8,7 +8,7 @@ const tl = { recs: [], pos: 0, base: null, cur: null };
 const tlSettings = () => { const o = {}; for (const k of TL_KEYS) o[k] = typeof S[k] === 'object' && S[k] ? Object.assign({}, S[k]) : S[k]; return o; };
 
 function tlBegin(b, pen, sx, sy, t0, pr, area) {
-  const ppm = eng.ppm, rec = { s: tlSettings(), pen, cpm: view.rect.w / eng.kind.w, ev: [['b', sx / ppm, sy / ppm, 0, pr, area || 0]] };
+  const ppm = eng.ppm, rec = { s: tlSettings(), pen, cpm: view.rect.w / eng.kind.w, sd: b.c && b.c.seed, ev: [['b', sx / ppm, sy / ppm, 0, pr, area || 0]] };
   tl.cur = rec;
   const add = b.add.bind(b), touch = b.touchSize.bind(b);
   b.add = (x, y, t, p) => { rec.ev.push(['a', x / ppm, y / ppm, t - t0, p]); return add(x, y, t, p); };
