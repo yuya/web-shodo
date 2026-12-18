@@ -1066,6 +1066,8 @@ $('sharesList').addEventListener('click', async (e) => {
 });
 
 // opening the sheet only prepares the images on this device; nothing leaves it until 「リンクをつくる」
+// a promise that gives up after ms (and never throws)
+const within = (ms, p, fallback) => Promise.race([Promise.resolve(p).catch(() => fallback), new Promise(r => setTimeout(() => r(fallback), ms))]);
 async function openShare() {
   if (!eng || brush || !inked) return;
   showSheet('shareSheet');
@@ -1076,18 +1078,21 @@ async function openShare() {
   $('vidBox').hidden = !(canMP4 && navigator.canShare && tlHasStrokes());
   mk.hidden = false; mk.disabled = true; shareUrl = ''; shareBlobs = null;
   note.textContent = '共有用の画像をつくっています…';
+  $('ogImg').style.visibility = 'hidden';
   await new Promise(r => setTimeout(r, 30));
   // the uploaded image only backs the share page, so it is kept small for R2 (long side 1280 px);
   // 「写真に保存」 renders its own full-resolution image separately
   const SHARE_MAX = 1280;
-  try { await document.fonts.load('800 30px "Noto Serif JP"', 'Web書道'); } catch (e) {}
+  // nothing here may hang the sheet: the font for the card's label, the WebP encoder and the stroke
+  // packing each get a short time limit and a fallback
+  await within(1200, document.fonts.load('800 30px "Noto Serif JP"', 'Web書道'), null);
   const work = workCanvas(Math.min(SHARE_MAX / eng.H, SHARE_MAX / eng.W));
   const og = ogCanvas(work);
-  const [ogB, imgB] = await Promise.all([toBlob(og, 'image/jpeg', 0.82), shareImageBlob(work)]);
+  const [ogB, imgB] = await Promise.all([toBlob(og, 'image/jpeg', 0.82), within(6000, shareImageBlob(work), null).then(b => b || toBlob(work, 'image/jpeg', 0.82))]);
   if (shareOgUrl) URL.revokeObjectURL(shareOgUrl);
-  shareOgUrl = URL.createObjectURL(ogB); $('ogImg').src = shareOgUrl;
+  shareOgUrl = URL.createObjectURL(ogB); $('ogImg').src = shareOgUrl; $('ogImg').style.visibility = '';
   needDraw = true; kick();
-  let tlB = null; try { tlB = await tlPack(); } catch (e) { tlB = null; }
+  const tlB = await within(4000, tlPack(), null);
   shareBlobs = { ogB, imgB, tl: tlB };
   if (sharesToday() >= DAILY_SHARES) { note.textContent = `共有できるのは1日${DAILY_SHARES}件までです。明日またお試しください。`; return; }
   note.textContent = 'リンクを送ると、この画像つきで表示されます。';
