@@ -65,8 +65,16 @@ $('go').addEventListener('click', async () => {
     const r = await fetch('api/admin/font?id=' + encodeURIComponent($('fid').value), { method: 'POST', headers: Object.assign({ 'content-type': 'application/octet-stream' }, auth()), body: buf });
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.ok) {
-      const g = await fetch('api/glyph?f=' + encodeURIComponent(j.id) + '&s=128&c=' + encodeURIComponent('永春夢'[Date.now() % 3])).catch(() => null);
-      let why = ''; if (g && !g.ok) { const e = await g.json().catch(() => ({})); why = e.reason || e.error || g.status; }
+      // try a few common characters: a font with few kanji may lack any one of them
+      // ('missing glyph' = the font reads fine but hasn't that character; a JSON error = the font itself failed)
+      let g = null, why = '';
+      for (const c of '永春山田光一日夢あ') {
+        g = await fetch('api/glyph?f=' + encodeURIComponent(j.id) + '&s=128&c=' + encodeURIComponent(c)).catch(() => null);
+        if (!g || g.ok) break;
+        const t = await g.text().catch(() => '');
+        if (!/missing glyph/.test(t)) { let e = {}; try { e = JSON.parse(t); } catch (er) {} why = e.reason || e.error || g.status; break; }
+        why = 'よく使う文字が見つかりませんでした';
+      }
       out.textContent = `アップロードしました：${j.key}（${(j.bytes / 1048576).toFixed(1)} MB）\n` + (g && g.ok ? '文字の形も取り出せました。お手本の書体に出ます。' : `ただし文字の形を取り出せませんでした：${why || '通信エラー'}`);
     } else out.textContent = { unauthorized: '権限がありません。ページを再読み込みして、Cloudflare でログインし直してください。', admin_disabled: 'アップロードは無効です。', not_a_font: 'フォントファイルではないようです。', empty_file: 'ファイルが空でした。', too_large: '大きすぎます（40MBまで）。' }[j.error] || `失敗しました：${j.error || r.status}`;
   } catch (e) { out.textContent = '通信に失敗しました。'; }
