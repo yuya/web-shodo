@@ -726,7 +726,7 @@ $('miSave').addEventListener('click', () => { closeMenu(); openSave(); });
 $('miHelp').addEventListener('click', () => { closeMenu(); showSheet('helpSheet'); });
 $('miAbout').addEventListener('click', () => { closeMenu(); showSheet('aboutSheet'); });
 $('miShares').addEventListener('click', () => { closeMenu(); paintShares(); showSheet('sharesSheet'); });
-$('miNew').addEventListener('click', () => { closeMenu(); if (!brush) { eng.clearSheet(); tlClear(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); } });
+$('miNew').addEventListener('click', () => { closeMenu(); if (!brush) { setSheetShare(null); eng.clearSheet(); tlClear(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); } });
 
 /* ---------- sheets ---------- */
 let openSheet = null, lastFocus = null;
@@ -840,7 +840,7 @@ toggle('sVertical', () => S.vertical, v => { S.vertical = v; save(); if (eng) en
 const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + ' 紙を変えると、いま書いている作品は消えます。'; };
 const paintPaper = segment('sPaper', Object.values(PAPERS).map(p => [p.id, p.name]), () => S.paper, v => {
   if (v === S.paper) return;
-  const go = () => { S.paper = v; save(); setupPaper(); tlReset(); inked = false; paintInkUI(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); };
+  const go = () => { S.paper = v; save(); setSheetShare(null); setupPaper(); tlReset(); inked = false; paintInkUI(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); };
   if (eng && eng.canUndo()) confirmBox(`${PAPERS[v].name}に変えますか？`, 'いまの作品は消えて、取り消しでも戻せません。', '紙を変える').then(ok => { if (ok) go(); else paintPaper(); });
   else go();
 });
@@ -1044,8 +1044,19 @@ async function deleteShare(id) {
     if (!r.ok) return false;
   } catch (e) { return false; }
   setShares(myShares().filter(x => x.id !== id));
+  const ss = sheetShare(); if (!ss || ss.id === id) setSheetShare(null);
   return true;
 }
+// the link made for the sheet on the paper now: reopening 共有 shows it again instead of making a new
+// one, until the sheet is replaced (新しい紙 / another paper) or the link is deleted or expires
+const SHEET_SHARE_KEY = 'shodo.sheetShare';
+function sheetShare() {
+  let v = null; try { v = JSON.parse(localStorage.getItem(SHEET_SHARE_KEY) || 'null'); } catch (e) {}
+  if (!v || !v.id || (v.exp && Date.parse(v.exp) < Date.now()) || !myShares().some(x => x.id === v.id)) return null;
+  return v;
+}
+function setSheetShare(v) { try { if (v) localStorage.setItem(SHEET_SHARE_KEY, JSON.stringify(v)); else localStorage.removeItem(SHEET_SHARE_KEY); } catch (e) {} }
+const strokeCount = () => { try { return tlPlan().recs.length; } catch (e) { return 0; } };
 const mdJa = (d) => `${d.getMonth() + 1}月${d.getDate()}日`;
 function paintShares() {
   const ul = $('sharesList'), a = myShares().slice().reverse();
@@ -1070,11 +1081,28 @@ $('sharesList').addEventListener('click', async (e) => {
 // opening the sheet only prepares the images on this device; nothing leaves it until 「リンクをつくる」
 // a promise that gives up after ms (and never throws)
 const within = (ms, p, fallback) => Promise.race([Promise.resolve(p).catch(() => fallback), new Promise(r => setTimeout(() => r(fallback), ms))]);
-async function openShare() {
+function showLinked(url, exp, canDelete) {
+  const go = $('shareGo'), cp = $('shareCopy'), del = $('shareDel');
+  $('shareMake').hidden = true; $('shareConsent').hidden = true; $('shareRedo').hidden = true;
+  cp.hidden = false; cp.disabled = false; cp.textContent = 'リンクをコピー';
+  go.hidden = !navigator.share; go.disabled = false;
+  del.hidden = !canDelete; del.disabled = false;
+}
+async function openShare(fresh) {
   if (!eng || brush || !inked) return;
   showSheet('shareSheet');
+  const ss = fresh === true ? null : sheetShare();
+  if (ss) { // already shared: show that link again
+    shareUrl = ss.url; shareId = ss.id; shareBlobs = null;
+    const im = $('ogImg'); im.style.visibility = ''; im.src = ss.og || '';
+    const e = new Date(ss.exp || Date.now() + SHARE_DAYS * 864e5), more = strokeCount() !== ss.n;
+    $('shareNote').textContent = `このリンクで共有しています（${e.getMonth() + 1}月${e.getDate()}日まで表示）。` + (more ? '共有したあとに書き足した分は、このリンクには入っていません。' : '');
+    showLinked(ss.url, ss.exp, true);
+    $('shareRedo').hidden = !more;
+    return;
+  }
   const mk = $('shareMake'), note = $('shareNote');
-  $('shareGo').hidden = $('shareCopy').hidden = $('shareDel').hidden = true; $('shareConsent').hidden = false;
+  $('shareGo').hidden = $('shareCopy').hidden = $('shareDel').hidden = $('shareRedo').hidden = true; $('shareConsent').hidden = false;
   mk.hidden = false; mk.disabled = true; shareUrl = ''; shareBlobs = null;
   note.textContent = '共有用の画像をつくっています…';
   $('ogImg').style.visibility = 'hidden';
@@ -1109,19 +1137,19 @@ $('shareMake').addEventListener('click', async () => {
     const j = await res.json().catch(() => ({}));
     if (!res.ok || !j.url) throw new Error(j.error || 'upload');
     shareUrl = j.url; shareId = j.id;
-    if (j.delKey) { const a = myShares(); a.push({ id: j.id, url: j.url, og: j.og, key: j.delKey, at: new Date().toISOString(), exp: j.expires }); setShares(a); }
+    if (j.delKey) {
+      const a = myShares(); a.push({ id: j.id, url: j.url, og: j.og, key: j.delKey, at: new Date().toISOString(), exp: j.expires }); setShares(a);
+      setSheetShare({ id: j.id, url: j.url, og: j.og, exp: j.expires, n: strokeCount() });
+    }
     const exp = j.expires ? new Date(j.expires) : new Date(Date.now() + SHARE_DAYS * 864e5);
     note.textContent = `リンクができました。${exp.getMonth() + 1}月${exp.getDate()}日まで表示されます。`;
-    mk.hidden = true; $('shareConsent').hidden = true;
-    const go = $('shareGo'), cp = $('shareCopy');
-    cp.hidden = false; cp.disabled = false; cp.textContent = 'リンクをコピー';
-    go.hidden = !navigator.share; go.disabled = false;
-    const del = $('shareDel'); del.hidden = !j.delKey; del.disabled = false;
+    showLinked(j.url, j.expires, !!j.delKey);
   } catch (e) {
     note.textContent = e.message === 'rate_limited' ? '短い時間に共有しすぎています。少し待ってからお試しください。' : 'リンクをつくれませんでした。通信を確かめて、もう一度お試しください。';
     mk.disabled = false;
   }
 });
+$('shareRedo').addEventListener('click', () => openShare(true));
 $('shareDel').addEventListener('click', async () => {
   if (!shareId || !(await confirmBox('リンクを削除しますか？', 'このリンクを開いても、作品は表示されなくなります。元に戻せません。', '削除'))) return;
   const b = $('shareDel'); b.disabled = true;
