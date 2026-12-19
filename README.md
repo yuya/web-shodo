@@ -95,3 +95,11 @@ npm run dev      # http://localhost:8787 （R2 はローカルで模擬されま
 ## 画面の書体
 
 UI は Noto Serif JP（SIL OFL 1.1）を jsDelivr の @fontsource から読み込みます。読み込むのは Medium（500）と ExtraBold（800）だけで、CSS の 400 は 500、700 は 800 で表示されます。
+
+## 報告・お問い合わせのメール通知
+
+報告・お問い合わせが届くと、Cloudflare Email Service（binding `NOTIFY`）で `REPORT_TO` 宛てにメールを送ります。
+
+1. ダッシュボードで yuya.im を Email Service（Email Sending）に追加し、送信元 `noreply@yuya.im`（`REPORT_FROM`）を使えるようにする
+2. 受け取るアドレスを「宛先アドレス」として認証する（Workers 無料プランは認証済みの宛先にしか送れません）
+3. Worker の Variables and Secrets に `REPORT_TO`（受け取るアドレス）を Secret で追加

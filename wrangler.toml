@@ -24,6 +24,12 @@ bucket_name = "web-shodo-share"
 
 [vars]
 SHARE_ORIGIN = "https://hanshi.yuya.im"
+REPORT_FROM = "noreply@yuya.im"   # sender for report / contact notification mails (a domain onboarded to Email Service)
+# REPORT_TO is set as a secret in the dashboard (your address; on the Free plan it must be a verified destination)
+
+# Report / contact notifications by email (Cloudflare Email Service)
+[[send_email]]
+name = "NOTIFY"
 
 # Optional: set to your custom domain so share links always use it
 # [vars]

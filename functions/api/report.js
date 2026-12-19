@@ -6,7 +6,7 @@ import { json, sameOrigin } from '../_admin.js';
 
 const REASONS = new Set(['personal', 'rights', 'abuse', 'sexual', 'other']);
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   if (!env.SHODO) return json({ error: 'storage_not_configured' }, 503);
   if (!sameOrigin(request)) return json({ error: 'forbidden_origin' }, 403);
   if (Number(request.headers.get('content-length') || 0) > 16 * 1024) return json({ error: 'too_large' }, 413);
@@ -24,5 +24,19 @@ export async function onRequestPost({ request, env }) {
   await env.SHODO.put(key, JSON.stringify({ kind, id, reason, text, reply: String(b.reply || '').slice(0, 200), at: now.toISOString() }), {
     httpMetadata: { contentType: 'application/json' },
   });
+  // tell the operator by email (Cloudflare Email Service; set REPORT_TO, and optionally REPORT_FROM)
+  if (env.NOTIFY && env.REPORT_TO && typeof env.NOTIFY.send === 'function') {
+    const origin = new URL(request.url).origin, rl = { personal: '個人情報', rights: '権利侵害', abuse: '誹謗中傷・差別', sexual: 'わいせつ・暴力', other: 'その他' };
+    const lines = kind === 'report'
+      ? [`作品の報告がありました（理由：${rl[reason] || reason}）`, '', `作品：${origin}/s/${id}`]
+      : ['お問い合わせがありました', ''];
+    lines.push('', text || '（本文なし）', '', `返信先：${String(b.reply || '').slice(0, 200) || 'なし'}`, '', `管理画面：${origin}/admin.html`);
+    const p = env.NOTIFY.send({
+      to: env.REPORT_TO, from: env.REPORT_FROM || 'noreply@yuya.im',
+      subject: kind === 'report' ? `[Web書道] 作品の報告：${rl[reason] || reason}` : '[Web書道] お問い合わせ',
+      text: lines.join('\n'),
+    }).catch((e) => console.warn('notify failed', e && e.message));
+    if (waitUntil) waitUntil(p);
+  }
   return json({ ok: true });
 }
