@@ -84,7 +84,7 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="wor
   var tune = null;
   if (/[?&]debug(-mode)?(=(?!0|false)|&|$)/.test(location.search)) {
     try { tune = JSON.parse(localStorage.getItem('shodo.playTune') || 'null'); } catch (e) {}
-    tune = tune || { lead: 0.4, settle: 0.8 };
+    tune = tune || { lead: 0.3, settle: 1.5 };
     var box = document.createElement('div'); box.className = 'tune';
     box.innerHTML = '<label>溶け込み開始 <b id="tl"></b><input type="range" id="tlr" min="0" max="1.5" step="0.05"></label>'
       + '<label>溶け込み時間 <b id="ts"></b><input type="range" id="tsr" min="0.1" max="2.5" step="0.05"></label>'
