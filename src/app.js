@@ -1261,7 +1261,11 @@ async function tlUnpack(blob) {
 }
 
 var play = { on: false, recs: [], i: 0, B: null, local: 0, ei: 0, wait: 0, speed: 1, last: 0, seal: null, fin: null };
-const PLAY_GAP = 0.45, PLAY_FADE = 0.4, PLAY_SETTLE = 0.8;
+const PLAY_GAP = 0.45, PLAY_FADE = 0.4;
+// how early the dissolve into the real image starts, and how long it takes (s); the work's page can tune
+// these with ?debug-mode (passed as &lead=&settle= and live via postMessage)
+const playTune = (() => { const q = new URLSearchParams(location.search), n = (k, a, b, d) => { const v = parseFloat(q.get(k)); return isFinite(v) ? clamp(v, a, b) : d; };
+  return { lead: n('lead', 0, 2, 0.4), settle: n('settle', 0.1, 3, 0.8) }; })();
 // Plays by itself once, then stays on the finished work; the ↺ button plays it again. The simulation
 // never comes out exactly as the original (the ink runs a little differently each time), so as the
 // last stroke settles the picture dissolves slowly into the real finished image.
@@ -1296,7 +1300,11 @@ function finishedImage() {
   stage.appendChild(im); return im;
 }
 // the work's page asks for another round (its ↺ button)
-if (PLAY_ID) addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.shodo === 'again' && !play.on) playStart(); });
+if (PLAY_ID) addEventListener('message', (e) => {
+  if (e.origin !== location.origin || !e.data) return;
+  if (e.data.shodo === 'again' && !play.on) playStart();
+  if (e.data.shodo === 'tune') { playTune.lead = clamp(+e.data.lead || 0, 0, 2); playTune.settle = clamp(+e.data.settle || 0.8, 0.1, 3); }
+});
 function fade(to, sec) { const f = play.fin; if (!f) return Promise.resolve(); f.style.transition = `opacity ${sec}s ease-in-out`; f.style.opacity = String(to); return new Promise(r => setTimeout(r, sec * 1000)); }
 async function playStart() {
   setupPaper(); eng.wipe(); eng.setSeal(null);
@@ -1306,10 +1314,9 @@ async function playStart() {
 }
 // the dissolve into the real image starts while the last stroke is still being written (PLAY_LEAD
 // before the end), so there's no pause in which the replay's small differences can be noticed
-const PLAY_LEAD = 0.4;
 function playFadeIn() {
   if (play.fading) return play.fading;
-  return (play.fading = fade(1, PLAY_SETTLE)); // the real image already carries the seal
+  return (play.fading = fade(1, playTune.settle)); // the real image already carries the seal
 }
 async function playDone() {
   await playFadeIn();
@@ -1318,7 +1325,7 @@ async function playDone() {
 function playTick(now) {
   const dt = Math.min(0.1, (now - play.last) / 1000) * play.speed; play.last = now;
   play.el += dt;
-  if (!play.fading && play.total - play.el <= PLAY_LEAD * play.speed) playFadeIn();
+  if (!play.fading && play.total - play.el <= playTune.lead * play.speed) playFadeIn();
   if (play.wait > 0) { play.wait -= dt; return; }
   const r = play.recs[play.i];
   if (!r) { play.on = false; playDone(); return; }

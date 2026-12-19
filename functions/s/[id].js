@@ -65,7 +65,9 @@ figure{position:relative;margin:0;width:100%;max-width:560px}
 figure img{max-width:none;max-height:none}
 figure img{-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
 button.again{position:absolute;right:10px;bottom:10px;z-index:2;width:44px;height:44px;border:0;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(20,18,16,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);cursor:pointer}
-button.again[hidden]{display:none}button.again svg{width:20px;height:20px;fill:currentColor}
+button.again[hidden]{display:none}
+.tune{width:100%;max-width:560px;margin:14px 0 0;padding:12px 14px;border-radius:12px;background:rgba(127,127,127,.12);display:grid;gap:10px;font-size:14px}
+.tune label{display:grid;gap:4px}.tune b{font-weight:400;color:var(--label-2)}.tune input{width:100%}.tune small{color:var(--label-2);font-size:12px;line-height:1.5}button.again svg{width:20px;height:20px;fill:currentColor}
 a.rep{display:inline;background:none;color:var(--label-2);font-weight:400;font-size:13px;min-height:0;margin:0;width:auto;text-decoration:underline}
 </style>
 </head>
@@ -78,11 +80,31 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="wor
 // image underneath (save to Photos).
 (function () {
   var img = document.getElementById('work'), fig = document.getElementById('fig'), btn = document.getElementById('again'), f;
+  // ?debug-mode: sliders for when the dissolve into the real image starts and how long it takes
+  var tune = null;
+  if (/[?&]debug(-mode)?(=(?!0|false)|&|$)/.test(location.search)) {
+    try { tune = JSON.parse(localStorage.getItem('shodo.playTune') || 'null'); } catch (e) {}
+    tune = tune || { lead: 0.4, settle: 0.8 };
+    var box = document.createElement('div'); box.className = 'tune';
+    box.innerHTML = '<label>溶け込み開始 <b id="tl"></b><input type="range" id="tlr" min="0" max="1.5" step="0.05"></label>'
+      + '<label>溶け込み時間 <b id="ts"></b><input type="range" id="tsr" min="0.1" max="2.5" step="0.05"></label>'
+      + '<small>最後の一画を書き終える何秒前から、本物の画像に移り始めるか／移り終わるまでの秒数。↺で確認できます。</small>';
+    fig.after(box);
+    var tl = document.getElementById('tlr'), ts = document.getElementById('tsr');
+    var paint = function () { document.getElementById('tl').textContent = tune.lead.toFixed(2) + ' 秒前'; document.getElementById('ts').textContent = tune.settle.toFixed(2) + ' 秒'; };
+    tl.value = tune.lead; ts.value = tune.settle; paint();
+    var send = function () {
+      tune = { lead: +tl.value, settle: +ts.value }; paint();
+      try { localStorage.setItem('shodo.playTune', JSON.stringify(tune)); } catch (e) {}
+      if (f) f.contentWindow.postMessage({ shodo: 'tune', lead: tune.lead, settle: tune.settle }, location.origin);
+    };
+    tl.addEventListener('input', send); ts.addEventListener('input', send);
+  }
   function go() {
     fig.style.maxWidth = 'min(560px, calc(72dvh * ' + img.naturalWidth + ' / ' + img.naturalHeight + '))';
     f = document.createElement('iframe');
     f.title = '書いているところの再生'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
-    f.src = '/?play=${id}&img=' + encodeURIComponent(img.currentSrc || img.src);
+    f.src = '/?play=${id}&img=' + encodeURIComponent(img.currentSrc || img.src) + (tune ? '&lead=' + tune.lead + '&settle=' + tune.settle : '');
     f.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .4s;pointer-events:none;box-shadow:none;background:transparent';
     fig.appendChild(f);
   }
