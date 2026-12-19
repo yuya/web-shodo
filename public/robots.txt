@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+# work pages (/s/) stay crawlable so X/LINE/Facebook can read their cards; they carry noindex instead
+Disallow: /admin
+Disallow: /api/
+
+Sitemap: https://web-shodo.yuya.im/sitemap.xml

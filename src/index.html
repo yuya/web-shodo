@@ -4,18 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Web書道 - 指先で書く書道</title>
-<meta name="description" content="指やペンで、本物の墨のようににじむ書き初めが書けます。一画ずつ取り消し、お手本をなぞって練習、落款の印、書き順の動画まで。登録不要・無料。">
+<meta name="description" content="指やマウスで、本物の墨のようににじむ書道が書けるウェブアプリ。お手本をなぞって練習、一画ずつ取り消し、落款の印も押せます。書いているところを再生できるリンクで共有。登録不要・無料。">
 <link rel="canonical" href="https://web-shodo.yuya.im/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Web書道">
 <meta property="og:title" content="Web書道 - 指先で書く書道">
-<meta property="og:description" content="本物の墨のようににじむ書き初めを、スマホで。お手本をなぞって、印を押して、書き順の動画で共有。">
+<meta property="og:description" content="本物の墨のようににじむ書道を、指先で。お手本をなぞって、印を押して、書いているところごと共有。">
 <meta property="og:url" content="https://web-shodo.yuya.im/">
 <meta property="og:image" content="https://web-shodo.yuya.im/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f2f2f7">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Web書道","alternateName":"Web書道 - 指先で書く書道","url":"https://web-shodo.yuya.im/","applicationCategory":"DesignApplication","operatingSystem":"Web","inLanguage":"ja","description":"指やマウスで、本物の墨のようににじむ書道が書けるウェブアプリ。","offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"}}</script>
 <meta name="claude:search" content="書道の書き初めを、指やペンで半紙に書けるウェブアプリ。一画ずつ書いて取り消し・やり直しができ、墨のにじみ、かすれ、垂れ、飛び散りまで本物のように再現する。細筆から極太の大筆、墨や朱などの色を選べ、半紙の下にお手本の文字を透かしてなぞって練習できる。習字、毛筆、Japanese calligraphy, shodo, sumi ink brush.">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-jp@5.3.2/500.css">
@@ -70,13 +74,15 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .consent{padding:12px 16px;margin:0 0 4px}
 .consent p,.about .txt p{margin:0 0 8px;font:400 14px/1.6 var(--font);color:var(--label-2)}
 .consent p:last-child,.about .txt p:last-child{margin:0}
+.consent .warn{color:var(--accent-text);font-weight:700}
+.consent a{color:inherit}
 .about .txt{padding:12px 16px}
 .consent b,.about b{color:var(--label);font-weight:700}
 /* ?play=: the replay of a shared work, shown inside its page */
 body.play .nav,body.play #dock,body.play .mini{display:none!important}
 .playfin{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;opacity:0;pointer-events:none}
 body.play .stage{background:transparent}
-.mi:disabled{opacity:.35;cursor:default}
+.mi:disabled{opacity:.35;cursor:default}.mi.main:disabled{font-weight:400}
 .ib:disabled{color:var(--label-3);cursor:default;transform:none;background:none}
 .ib svg{width:23px;height:23px}
 svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
@@ -402,6 +408,8 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <div class="grp consent" id="shareConsent">
       <p>「リンクをつくる」を押すと、上の画像と作品の画像の2枚と、書いたときの筆の動き（位置・速さ・筆圧と、筆や墨の設定）がサーバー（Cloudflare）に送られ、リンクを知っている人なら誰でも見られるようになります。作品のページでは、筆の動きから書いているところを再生します。</p>
       <p>画像と筆の動きは<b class="keepDays">90</b>日たつと自動で消えます。それより前でも、⋯メニューの「共有したリンク」からいつでも消せます。</p>
+      <p>人を傷つける言葉や個人情報が入った作品は、知らせを受けて削除します（<a href="#" id="shareRules">共有のルール</a>）。</p>
+      <p class="warn" id="sealWarn" hidden></p>
     </div>
     <button class="btn pri" id="shareMake">リンクをつくる</button>
     <button class="btn pri" id="shareGo" hidden>共有する</button>
@@ -437,6 +445,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       <p>画像は送ってから<b class="keepDays">90</b>日たつと自動で消え、リンクを開いても「見つかりません」と表示されます。それより前に消したいときは、⋯メニューの「共有したリンク」から削除できます（この端末・このブラウザで共有したものだけ）。SNSに貼ったリンクの画像は、各サービスの保存期間が過ぎると表示されなくなります。</p>
       <p>1台の端末から共有できるのは1日10件までです。</p>
       <p>個人情報や、他人の権利を侵すもの（有名な書家の作品をそのまま写したものなど）は共有しないでください。お子さんが使うときは、名前や学校名が写っていないか確かめてから共有してください。</p>
+      <p id="rules">次のような作品は、知らせを受けたら予告なく削除します：差別や中傷、人を傷つける言葉／性的な表現／実在の人や団体になりすますもの／個人情報（本名、住所、学校名など）が読めるもの／他人の作品をそのまま写したもの／法律に反するもの。繰り返す場合は共有できないようにすることがあります。</p>
       <p>問題のある作品は、作品のページ下の「この作品を報告する」から知らせてください。確認して削除します。</p>
     </div></div>
     <p class="gh">運営・お問い合わせ</p>

@@ -24,7 +24,7 @@ export async function onRequestGet({ params, env, request }) {
   const webp = await bucket.head(`s/${id}/img.webp`);
   const img = `${ib}/img.${webp ? 'webp' : 'jpg'}`;
   const title = 'Web書道 - 指先で書く書道';
-  const desc = '指やペンで、本物の墨のようににじむ書き初め。あなたも一筆どうぞ。';
+  const desc = '指先で、本物の墨のようににじむ書道を。あなたも一筆どうぞ。';
 
   const html = `<!doctype html>
 <html lang="ja">
@@ -48,6 +48,9 @@ export async function onRequestGet({ params, env, request }) {
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${desc}">
 <meta name="twitter:image" content="${og}">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-jp@5.3.2/500.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-jp@5.3.2/800.css">
 <!-- UI typeface: Noto Serif JP (SIL OFL 1.1). Only Medium (500) and ExtraBold (800) are loaded, so text

@@ -734,6 +734,7 @@ document.addEventListener('pointerdown', (e) => { if (menuOpen && !e.target.clos
 $('miSave').addEventListener('click', () => { closeMenu(); openSave(); });
 $('miHelp').addEventListener('click', () => { closeMenu(); showSheet('helpSheet'); });
 $('miAbout').addEventListener('click', () => { closeMenu(); showSheet('aboutSheet'); });
+$('shareRules').addEventListener('click', (e) => { e.preventDefault(); showSheet('aboutSheet'); setTimeout(() => $('rules').scrollIntoView({ block: 'center' }), 350); });
 $('miShares').addEventListener('click', () => { closeMenu(); paintShares(); showSheet('sharesSheet'); });
 $('miNew').addEventListener('click', () => { closeMenu(); if (!brush) { setSheetShare(null); eng.clearSheet(); tlClear(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); } });
 
@@ -1121,6 +1122,9 @@ async function openShare(fresh) {
   const mk = $('shareMake'), note = $('shareNote');
   $('shareGo').hidden = $('shareCopy').hidden = $('shareDel').hidden = $('shareRedo').hidden = true; $('shareConsent').hidden = false;
   mk.hidden = false; mk.disabled = true; shareUrl = ''; shareBlobs = null;
+  // the seal (often made from a real name) is part of the image: say so before it goes public
+  const sw = $('sealWarn'), sc = S.seal.on && (S.seal.text || S.guide.name || '').trim() ? sealChars().join('') : '';
+  sw.hidden = !sc; if (sc) sw.textContent = `印の「${sc}」も画像に入って公開されます。本名のときは、共有する前に確かめてください。`;
   note.textContent = '共有用の画像をつくっています…';
   $('ogImg').style.visibility = 'hidden';
   await new Promise(r => setTimeout(r, 30));
@@ -1176,7 +1180,7 @@ $('shareDel').addEventListener('click', async () => {
 });
 $('shareGo').addEventListener('click', async () => {
   if (!shareUrl) return;
-  try { await navigator.share({ title: 'Web書道', text: '書き初めを書きました', url: shareUrl }); }
+  try { await navigator.share({ title: 'Web書道', text: 'Web書道で書きました #Web書道', url: shareUrl }); }
   catch (e) { /* cancelled */ }
 });
 $('shareCopy').addEventListener('click', async () => {
