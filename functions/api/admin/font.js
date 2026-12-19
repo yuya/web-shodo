@@ -1,16 +1,13 @@
-// POST /api/admin/font?id=<font id>   (body: the font file itself; header Authorization: Bearer <ADMIN_TOKEN>)
+// POST /api/admin/font?id=<font id>   (body: the font file itself; signed in through Cloudflare Access, or header Authorization: Bearer <ADMIN_TOKEN>)
 // Puts a brush font into R2 from a phone, where the dashboard's own uploader can send an empty file.
 // Set ADMIN_TOKEN as a secret on the Worker (Settings → Variables and Secrets) to turn this on.
 import { SERVER_FONTS, forget } from '../../_fonts.js';
-import { sameToken, json } from '../../_admin.js';
+import { isAdmin, json } from '../../_admin.js';
 
 const MAX = 40 * 1024 * 1024;
 export async function onRequestPost({ request, env }) {
-  if (!env.ADMIN_TOKEN) return json({ error: 'admin_disabled' }, 404);
   if (!env.SHODO) return json({ error: 'storage_not_configured' }, 503);
-  const auth = request.headers.get('authorization') || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-  if (!token || !(await sameToken(token, env.ADMIN_TOKEN))) return json({ error: 'unauthorized' }, 401);
+  if (!(await isAdmin(request, env))) return json({ error: 'unauthorized' }, 401);
 
   const id = new URL(request.url).searchParams.get('id') || '';
   const meta = SERVER_FONTS[id];
