@@ -76,8 +76,8 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .consent p:last-child,.about .txt p:last-child{margin:0}
 .grp.consent{max-height:clamp(96px,19dvh,168px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
 /* the fade that says "more below" sits on a wrapper: a mask on the scroller itself stops touch scrolling in Safari */
-.consentWrap{position:relative}
-.consentWrap::after{content:'';position:absolute;left:0;right:0;bottom:4px;height:24px;border-radius:0 0 12px 12px;pointer-events:none;background:linear-gradient(transparent,var(--cell))}
+.consentWrap{position:relative;margin:0 0 6px}.consentWrap .consent{margin:0}
+.consentWrap::after{content:'';position:absolute;left:0;right:0;bottom:0;height:28px;border-radius:0 0 14px 14px;pointer-events:none;background:linear-gradient(transparent,var(--cell))}
 .consent ul{margin:0;padding:0 0 14px 1.1em;font:400 13px/1.55 var(--font);color:var(--label-2)}
 .consent li{margin:0 0 5px}
 .consent li::marker{color:var(--label-3)}
