@@ -1419,6 +1419,8 @@ const UI_FONTS = [
   ['shipporiAnt', 'Shippori Antique', 'shippori-antique@5.3.1', 400, 400],
   ['shipporiAntB1', 'Shippori Antique B1', 'shippori-antique-b1@5.3.1', 400, 400],
 ].map(([id, family, pkg, w, b]) => ({ id, family, pkg, w, b }));
+// combinations: headings (sheet titles, dialog titles) in one face, everything else in another
+UI_FONTS.splice(1, 0, { ...UI_FONTS.find(f => f.id === 'zenold'), id: 'zenmix', head: 'zenantiqueS', label: 'Zen Antique Soft ＋ Zen Old Mincho' });
 const UI_FONT_KEY = 'shodo.uiFont', uiCss = new Set();
 const uiFont = (id) => UI_FONTS.find(f => f.id === id) || UI_FONTS[0];
 function uiFontCss(f) {
@@ -1428,9 +1430,13 @@ function uiFontCss(f) {
     uiCss.add(href); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l);
   }
 }
+const fstack = (f) => `"${f.family}","Noto Serif JP","Hiragino Mincho ProN","Yu Mincho",serif`;
 function applyUiFont(id) {
-  const f = uiFont(id); uiFontCss(f);
-  document.documentElement.style.setProperty('--font', `"${f.family}","Noto Serif JP","Hiragino Mincho ProN","Yu Mincho",serif`);
+  const f = uiFont(id), h = f.head ? uiFont(f.head) : null, st = document.documentElement.style;
+  uiFontCss(f); if (h) uiFontCss(h);
+  st.setProperty('--font', fstack(f));
+  if (h) { st.setProperty('--font-head', fstack(h)); st.setProperty('--head-w', String(h.b)); }
+  else { st.removeProperty('--font-head'); st.removeProperty('--head-w'); }
   checkUiFont(f);
 }
 // shows whether the UI typeface actually loaded, at the foot of the ⋯ menu
@@ -1448,7 +1454,12 @@ function paintUiFonts() {
   const el = $('uiFontList'); if (!el) return;
   const cur = uiFont(curUiFont()).id;
   UI_FONTS.forEach(uiFontCss); // stylesheets only: the browser fetches just the few characters each row shows
-  el.innerHTML = UI_FONTS.map((f) => `<button role="radio" aria-checked="${f.id === cur}" data-v="${f.id}" style="font-family:'${f.family}',serif;font-weight:${f.w}"><span class="fl">${f.family}</span><span class="fs" aria-hidden="true">迎春 書き初め</span></button>`).join('');
+  el.innerHTML = UI_FONTS.map((f) => {
+    const h = f.head && uiFont(f.head);
+    const vars = h ? `;--fh:'${h.family}',serif;--fhw:${h.b}` : '';
+    const sample = h ? '<span class="h">見出し</span> 本文の書体' : '迎春 書き初め';
+    return `<button role="radio" aria-checked="${f.id === cur}" data-v="${f.id}" style="font-family:'${f.family}',serif;font-weight:${f.w}${vars}"><span class="fl">${f.label || f.family}</span><span class="fs" aria-hidden="true">${sample}</span></button>`;
+  }).join('');
 }
 $('uiFontList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-v]'); if (!b) return;
