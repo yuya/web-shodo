@@ -1310,7 +1310,7 @@ const PLAY_GAP = 0.45, PLAY_FADE = 0.4;
 // these with ?debug-mode (passed as &lead=&settle= and live via postMessage)
 const playTune = (() => { const q = new URLSearchParams(location.search), n = (k, a, b, d) => { const v = parseFloat(q.get(k)); return isFinite(v) ? clamp(v, a, b) : d; };
   const m = q.get('morph');
-  return { lead: n('lead', -3, 3, 0.3), settle: n('settle', 0.1, 3, 1.5), mode: m === 'on' || m === 'off' ? m : 'auto' }; })();
+  return { lead: n('lead', -3, 3, -0.3), settle: n('settle', 0.1, 3, 1.2), mode: m === 'auto' || m === 'off' ? m : 'on' }; })();
 // 自動: scaled to how long the replay runs on screen (≤ about 5 s): a short piece dissolves quickly,
 // a long one more slowly; 5 s gives about the hand-tuned 0.4 s / 1.5 s
 const autoTune = (dur) => ({ lead: clamp(dur * 0.08, 0.15, 0.5), settle: clamp(dur * 0.3, 0.5, 1.8) });
@@ -1357,7 +1357,7 @@ function finishedImage() {
 if (PLAY_ID) addEventListener('message', (e) => {
   if (e.origin !== location.origin || !e.data) return;
   if (e.data.shodo === 'again' && !play.on) playStart();
-  if (e.data.shodo === 'tune') { playTune.lead = clamp(+e.data.lead || 0, -3, 3); playTune.settle = clamp(+e.data.settle || 1.5, 0.1, 3); if (['on', 'auto', 'off'].includes(e.data.mode)) playTune.mode = e.data.mode; }
+  if (e.data.shodo === 'tune') { playTune.lead = clamp(+e.data.lead || 0, -3, 3); playTune.settle = clamp(+e.data.settle || 1.2, 0.1, 3); if (['on', 'auto', 'off'].includes(e.data.mode)) playTune.mode = e.data.mode; }
 });
 function fade(to, sec) { const f = play.fin; if (!f) return Promise.resolve(); f.style.transition = `opacity ${sec}s ease-in-out`; f.style.opacity = String(to); return new Promise(r => setTimeout(r, sec * 1000)); }
 async function playStart() {

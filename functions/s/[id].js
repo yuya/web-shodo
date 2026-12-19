@@ -87,7 +87,7 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="wor
   if (/[?&]debug(-mode)?(=(?!0|false)|&|$)/.test(location.search)) {
     try { tune = JSON.parse(localStorage.getItem('shodo.playTune') || 'null'); } catch (e) {}
     tune = tune || {};
-    tune = { lead: isFinite(tune.lead) ? tune.lead : 0.3, settle: isFinite(tune.settle) ? tune.settle : 1.5, mode: ['on', 'auto', 'off'].indexOf(tune.mode) >= 0 ? tune.mode : 'auto' };
+    tune = { lead: isFinite(tune.lead) ? tune.lead : -0.3, settle: isFinite(tune.settle) ? tune.settle : 1.2, mode: ['on', 'auto', 'off'].indexOf(tune.mode) >= 0 ? tune.mode : 'on' };
     var box = document.createElement('div'); box.className = 'tune';
     box.innerHTML = '<div class="modes" role="radiogroup" aria-label="モーフィング">'
       + '<button data-m="on">手動</button><button data-m="auto">自動</button><button data-m="off">オフ</button></div>'
