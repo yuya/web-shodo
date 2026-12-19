@@ -61,7 +61,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 <body>
 <style>
 .app{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
-.nav{position:relative;z-index:3;touch-action:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:4px max(10px,env(safe-area-inset-right)) 2px max(18px,env(safe-area-inset-left))}
+.nav{position:relative;z-index:3;touch-action:manipulation;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:4px max(10px,env(safe-area-inset-right)) 2px max(18px,env(safe-area-inset-left))}
 .nav.al{width:var(--dockW);max-width:100%;margin:0 auto;box-sizing:border-box;padding-left:8px;padding-right:0}
 .title{margin:0;font:700 22px/1.1 var(--font);letter-spacing:.02em;white-space:nowrap}
 .title .logo{display:block;height:22px;width:auto;margin:0 0 6px}
@@ -186,6 +186,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 
 <style>
 .btn.reset{margin-top:22px}
+ul.foot.fl{margin-top:8px;margin-bottom:0;padding-left:calc(16px + 1.1em)}ul.foot.fl li{margin:0 0 2px}
 .scrim{position:fixed;inset:0;background:var(--scrim);opacity:0;transition:opacity .3s;z-index:20}
 .scrim.on{opacity:1}
 .menu{position:fixed;z-index:30;min-width:230px;border-radius:16px;padding:6px;transform-origin:top right;transform:scale(.9);opacity:0;transition:transform .25s var(--ease),opacity .2s}
@@ -309,7 +310,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   <div class="gpw" aria-hidden="true"><canvas id="gPrev"></canvas></div>
   <div class="sb">
     <div class="grp"><div class="r"><span id="gShowL">透かしを表示</span><button class="sw2" role="switch" id="gShow" aria-labelledby="gShowL"></button></div></div>
-    <p class="foot">半紙の下に敷いたお手本が、うっすら透けて見えます。上からなぞると形がとりやすくなります。保存する画像には写りません。</p>
+    <ul class="foot fl"><li>紙の下に敷いたお手本が、うっすら透けて見えます</li><li>上からなぞると、形がとりやすくなります</li><li>保存・共有する画像には写りません</li></ul>
     <p class="gh">文字</p>
     <div class="grp">
       <div class="r col"><label for="gText">お手本の文字（縦書き）</label><textarea class="field ta" id="gText" rows="2" enterkeyhint="enter" maxlength="20" autocomplete="off" spellcheck="false" placeholder="例：初日の出"></textarea><span class="hint">改行したところで次の行に移ります</span><div class="chips" id="gChips"></div></div>

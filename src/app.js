@@ -1440,6 +1440,21 @@ function playTick(now) {
 // keep the real image over the sheet when the frame changes size
 if (PLAY_ID) new ResizeObserver(() => { const f = play.fin, r = view.rect; if (f) Object.assign(f.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); }).observe(stage);
 
+/* no page zoom. iOS Safari ignores user-scalable=no, so: block its pinch gestures (the sheet's own
+   two-finger zoom runs on pointer events and isn't affected), and if the page ends up zoomed anyway,
+   snap it back by re-setting the viewport. An empty touchstart listener lets :active (the logo's press)
+   show on iOS. */
+document.addEventListener('touchstart', () => {}, { passive: true });
+['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
+if (window.visualViewport) {
+  const vp = document.querySelector('meta[name=viewport]'), vc = vp && vp.content;
+  let unzoomT = 0;
+  visualViewport.addEventListener('resize', () => {
+    if (!vp || visualViewport.scale <= 1.01) return;
+    clearTimeout(unzoomT);
+    unzoomT = setTimeout(() => { vp.content = vc + ', minimum-scale=1'; requestAnimationFrame(() => { vp.content = vc; }); }, 120);
+  });
+}
 /* 画面の書体: Noto Serif JP, headings ExtraBold (800), the rest Medium (500) */
 try { localStorage.removeItem('shodo.uiFont'); } catch (e) {} // left over from the typeface picker (removed)
 /* ---------- tips ---------- */

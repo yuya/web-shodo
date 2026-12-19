@@ -1,6 +1,7 @@
 window.__kz = {
   eng, S, view, BRUSHES, INKS, PAPERS,
   tlPack: () => tlPack(),
+  makeTimelapse: (f) => makeTimelapse(f),
   freeze(v) { frozen = v; if (!v) kick(); },
   render() { eng.render(viewUniforms(), 0); },
   set(o) { Object.assign(S, o); eng.params = simParams(); eng.setVertical(S.vertical); },

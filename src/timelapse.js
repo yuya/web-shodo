@@ -39,8 +39,11 @@ function tlPlan() {
   if (lastClear >= 0) recs = recs.slice(lastClear + 1);
   return { recs, base };
 }
-// fps: frames per second of the result; maxSec: total length including a still `hold` at the end.
+// fps: frames per second of the result; maxSec: the longest the writing itself may take on screen.
+// After the last stroke, like the work's page: wait MORPH.after s, then dissolve over MORPH.dur s into
+// the finished sheet (the replay never matches it to the pixel), then hold that for `hold` s.
 // onFrame(frame, repeat) is awaited for every frame; the last one comes with repeat = hold·fps.
+const MORPH = { after: 0.3, dur: 1.2 }; // the same as the work page's default (書き終えて 0.3 秒後、1.2 秒かけて)
 async function renderTimelapse({ fps, maxSec = 6, hold = 1, maxSide = 480, onFrame, onProgress }) {
   const { recs, base } = tlPlan();
   if (!recs.length && !base) return null;
@@ -53,10 +56,10 @@ async function renderTimelapse({ fps, maxSec = 6, hold = 1, maxSide = 480, onFra
     if (base) { try { const bm = await createImageBitmap(base, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); E.restore(bm); if (bm.close) bm.close(); } catch (e) { /* no base */ } }
 
     // timeline in stroke time: each stroke, then a short pause for the ink to settle
-    const GAP = 0.35, TAIL = 0.6;
+    const GAP = 0.35;
     const durs = recs.map(r => (r.ev[r.ev.length - 1][1] || 0) / 1000);
-    const total = durs.reduce((a, d) => a + d + GAP, 0) + TAIL;
-    const anim = Math.min(maxSec - hold, total), speed = total / anim; // ≥ 1: faster than written when long
+    const total = Math.max(0.05, durs.reduce((a, d) => a + d + GAP, 0) - GAP); // no pause after the last stroke
+    const anim = Math.min(maxSec, total), speed = total / anim; // ≥ 1: faster than written when long
     const step = 1 / 60, dt = speed / fps, work = new Float32Array(16 * 256);
     let tc = 0, nextShot = 0, done = 0;
     const shots = async () => { while (tc >= nextShot) { await onFrame(E.exportPixels(1), 1); nextShot += dt; } };
@@ -71,7 +74,8 @@ async function renderTimelapse({ fps, maxSec = 6, hold = 1, maxSide = 480, onFra
       const ev = r.ev, b0 = ev[0];
       const B = new Brush(E, cfg, b0[1] * E.ppm, b0[2] * E.ppm, T0, b0[4], b0[5]);
       let ei = 1, local = 0, ended = false;
-      while (!ended || local < dur + GAP) {
+      const pause = i < recs.length - 1 ? GAP : 0;
+      while (!ended || local < dur + pause) {
         if (!ended) {
           while (ei < ev.length && ev[ei][0] !== 'e' && (ev[ei][0] === 's' || ev[ei][3] / 1000 <= local)) {
             const e = ev[ei++];
@@ -86,15 +90,32 @@ async function renderTimelapse({ fps, maxSec = 6, hold = 1, maxSide = 480, onFra
         if (++done % 40 === 0) { if (onProgress) onProgress(Math.min(0.99, tc / total)); await new Promise(r => setTimeout(r, 0)); }
       }
     }
-    for (let t = 0; t < TAIL; t += step) { E.step(rand, work); tc += step; await shots(); }
-    if (S.seal && S.seal.on) E.setSeal(sealMask(E.W, E.H, k)); // the seal goes on last, for the held final frame
-    await onFrame(E.exportPixels(1), Math.max(1, Math.round(hold * fps)));
+    // the ink keeps settling while we wait
+    const nAfter = Math.round(MORPH.after * fps), per = Math.max(1, Math.round(dt / step));
+    for (let j = 0; j < nAfter; j++) { for (let q = 0; q < per; q++) E.step(rand, work); await onFrame(E.exportPixels(1), 1); }
+    if (S.seal && S.seal.on) E.setSeal(sealMask(E.W, E.H, k)); // the seal goes on last
+    const from = E.exportPixels(1), to = finishedPixels(from.w, from.h);
+    const nM = Math.max(1, Math.round(MORPH.dur * fps)), mix = new Uint8ClampedArray(from.data.length);
+    for (let j = 1; j <= nM; j++) {
+      const a = j / nM, e = a * a * (3 - 2 * a), b = 1 - e; // smoothstep
+      for (let p = 0; p < mix.length; p++) mix[p] = from.data[p] * b + to.data[p] * e;
+      await onFrame({ w: from.w, h: from.h, data: mix }, j === nM ? Math.max(1, Math.round(hold * fps)) : 1);
+    }
     if (onProgress) onProgress(1);
     return { w: E.W, h: E.H };
   } finally {
     E._free();
     const lose = E.gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
   }
+}
+
+// the finished sheet itself (what 画像を保存 gives), at the replay's size
+function finishedPixels(w, h) {
+  const f = eng.exportPixels(w / eng.W);
+  if (f.w === w && f.h === h) return f;
+  const a = document.createElement('canvas'); a.width = f.w; a.height = f.h; a.getContext('2d').putImageData(new ImageData(f.data, f.w, f.h), 0, 0);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(a, 0, 0, w, h);
+  return { w, h, data: x.getImageData(0, 0, w, h).data };
 }
 
 /* GIF palette worked out up front (frames are encoded as they come): the bare paper's own tones,
@@ -225,7 +246,7 @@ async function makeTimelapse(fmt, onProgress) {
   const fps = fmt === 'gif' ? 12 : 30, maxSide = fmt === 'gif' ? 400 : 640;
   let writer = null;
   const res = await renderTimelapse({
-    fps, maxSec: 6, hold: 1, maxSide, onProgress,
+    fps, maxSec: 6, hold: 0.8, maxSide, onProgress,
     onFrame: async (f, repeat) => {
       if (!writer) writer = fmt === 'gif' ? new GifWriter(f.w, f.h, gifPalette(tlPlan().recs, f), fps) : await mp4Writer(f.w, f.h, fps);
       if (!writer) throw new Error('no_encoder');
