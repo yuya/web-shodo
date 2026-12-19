@@ -78,6 +78,13 @@ S.bstep = Math.round(S.bstep);
 if (!S.feel || typeof S.feel !== 'object') S.feel = Object.assign({}, DEF.feel);
 // 手触り調整 is a developer tool: shown only with ?debug-mode (or ?debug) in the URL.
 // Without it everyone writes with the standard feel, whatever was tuned before.
+// keep the title bar the same width as the tool dock below, so their edges line up
+(() => {
+  const dock = document.getElementById('dock'), nav = document.querySelector('.nav');
+  if (!dock || !nav || typeof ResizeObserver === 'undefined') return;
+  const fit = () => { const w = dock.getBoundingClientRect().width; if (w > 0) { document.documentElement.style.setProperty('--dockW', w + 'px'); nav.classList.add('al'); } };
+  new ResizeObserver(fit).observe(dock); addEventListener('resize', fit); fit();
+})();
 const DEBUG = /(?:^|[?&])debug(?:-mode)?(?:=(?!0|false)|&|$)/.test(location.search);
 for (const k of Object.keys(FEELS.std)) if (!(typeof S.feel[k] === 'number' && S.feel[k] >= 0)) S.feel[k] = FEELS.std[k];
 if (!DEBUG) Object.assign(S.feel, FEELS.std, { preset: 'std', hud: false });
