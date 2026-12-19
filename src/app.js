@@ -853,7 +853,7 @@ const paintPaper = segment('sPaper', Object.values(PAPERS).map(p => [p.id, p.nam
 });
 paperNote();
 $('guideBtn').addEventListener('click', () => { showSheet('guideSheet'); requestAnimationFrame(() => { paintPreview(); paintFontList(); }); });
-$('setBtn').addEventListener('click', () => showSheet('setSheet'));
+$('setBtn').addEventListener('click', () => { showSheet('setSheet'); requestAnimationFrame(paintUiFonts); });
 
 /* ---------- alert ---------- */
 let alertOpen = null;
@@ -1395,11 +1395,64 @@ function playTick(now) {
 // keep the real image over the sheet when the frame changes size
 if (PLAY_ID) new ResizeObserver(() => { const f = play.fin, r = view.rect; if (f) Object.assign(f.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); }).observe(stage);
 
-// shows whether the UI typeface (Web書道明朝) actually loaded, at the foot of the ⋯ menu
-if (document.fonts) document.fonts.load('500 16px "Noto Serif JP"', '書道').then((l) => {
-  const ok = l.length > 0 && l.every(f => f.status === 'loaded');
-  $('fontState').textContent = ok ? ' · 書体 OK' : ' · 書体 未読込';
-}).catch(() => { $('fontState').textContent = ' · 書体 失敗'; });
+/* ---------- 画面の書体 (UI typeface, chosen in 墨と紙) ----------
+   Google Fonts mincho faces via @fontsource on jsDelivr (all SIL OFL). text = the weight nearest 500,
+   bold = nearest 800, among the weights each face ships. */
+const UI_FONTS = [
+  ['noto', 'Noto Serif JP', 'noto-serif-jp@5.3.2', 500, 800],
+  ['zenold', 'Zen Old Mincho', 'zen-old-mincho@5.3.2', 500, 900],
+  ['shippori', 'Shippori Mincho', 'shippori-mincho@5.3.1', 500, 800],
+  ['shipporiB1', 'Shippori Mincho B1', 'shippori-mincho-b1@5.3.1', 500, 800],
+  ['tokumin', 'Kaisei Tokumin', 'kaisei-tokumin@5.3.2', 500, 800],
+  ['harunoumi', 'Kaisei HarunoUmi', 'kaisei-harunoumi@5.3.2', 500, 700],
+  ['opti', 'Kaisei Opti', 'kaisei-opti@5.3.2', 500, 700],
+  ['decol', 'Kaisei Decol', 'kaisei-decol@5.3.2', 500, 700],
+  ['bizud', 'BIZ UDPMincho', 'biz-udpmincho@5.3.1', 400, 700],
+  ['sawarabi', 'Sawarabi Mincho', 'sawarabi-mincho@5.3.1', 400, 400],
+  ['hina', 'Hina Mincho', 'hina-mincho@5.3.1', 400, 400],
+  ['zenantique', 'Zen Antique', 'zen-antique@5.3.2', 400, 400],
+  ['zenantiqueS', 'Zen Antique Soft', 'zen-antique-soft@5.3.2', 400, 400],
+  ['shipporiAnt', 'Shippori Antique', 'shippori-antique@5.3.1', 400, 400],
+  ['shipporiAntB1', 'Shippori Antique B1', 'shippori-antique-b1@5.3.1', 400, 400],
+].map(([id, family, pkg, w, b]) => ({ id, family, pkg, w, b }));
+const UI_FONT_KEY = 'shodo.uiFont', uiCss = new Set();
+const uiFont = (id) => UI_FONTS.find(f => f.id === id) || UI_FONTS[0];
+function uiFontCss(f) {
+  for (const w of new Set([f.w, f.b])) {
+    const href = `https://cdn.jsdelivr.net/npm/@fontsource/${f.pkg}/${w}.css`;
+    if (uiCss.has(href) || f.id === 'noto') continue; // Noto Serif JP is linked in the page already
+    uiCss.add(href); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l);
+  }
+}
+function applyUiFont(id) {
+  const f = uiFont(id); uiFontCss(f);
+  document.documentElement.style.setProperty('--font', `"${f.family}","Noto Serif JP","Hiragino Mincho ProN","Yu Mincho",serif`);
+  checkUiFont(f);
+}
+// shows whether the UI typeface actually loaded, at the foot of the ⋯ menu
+function checkUiFont(f) {
+  if (!document.fonts) return;
+  $('fontState').textContent = ' · 書体 …';
+  Promise.race([document.fonts.load(`${f.w} 16px "${f.family}"`, '書道'), new Promise((r) => setTimeout(() => r(null), 8000))]).then((l) => {
+    if (uiFont(curUiFont()).id !== f.id) return;
+    const ok = l && l.length > 0 && l.every(x => x.status === 'loaded');
+    $('fontState').textContent = ok ? ' · 書体 OK' : ' · 書体 未読込';
+  }).catch(() => { $('fontState').textContent = ' · 書体 失敗'; });
+}
+function curUiFont() { try { return localStorage.getItem(UI_FONT_KEY) || 'noto'; } catch (e) { return 'noto'; } }
+function paintUiFonts() {
+  const el = $('uiFontList'); if (!el) return;
+  const cur = uiFont(curUiFont()).id;
+  UI_FONTS.forEach(uiFontCss); // stylesheets only: the browser fetches just the few characters each row shows
+  el.innerHTML = UI_FONTS.map((f) => `<button role="radio" aria-checked="${f.id === cur}" data-v="${f.id}" style="font-family:'${f.family}',serif;font-weight:${f.w}"><span class="fl">${f.family}</span><span class="fs" aria-hidden="true">迎春 書き初め</span></button>`).join('');
+}
+$('uiFontList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  try { localStorage.setItem(UI_FONT_KEY, b.dataset.v); } catch (e2) {}
+  $('uiFontList').querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-checked', x === b));
+  applyUiFont(b.dataset.v); needDraw = true; kick();
+});
+if (!PLAY_ID) applyUiFont(curUiFont()); else checkUiFont(UI_FONTS[0]);
 /* ---------- tips ---------- */
 const TIP_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M4 18c4-1 7-4 9-9l2-5 2 1-2 5c-2 5-5 8-11 9z"/></svg>';
 $('tips').innerHTML = [

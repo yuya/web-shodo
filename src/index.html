@@ -196,6 +196,9 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .fonts button{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;border:0;background:none;padding:6px 16px;color:var(--label);text-align:left;font:400 17px/1.2 var(--font)}
 .fonts button+button{border-top:.5px solid var(--sep)}
 .fonts .fl{flex:none;width:5.5em}
+#uiFontList button{flex-direction:column;align-items:flex-start;gap:4px;padding:10px 16px}
+#uiFontList .fl{width:auto;font-size:15px;color:var(--label-2)}
+#uiFontList .fs{font-size:24px;height:auto;line-height:1.25;width:100%}
 .fonts .fs{flex:1;min-width:0;font-size:34px;line-height:1;white-space:nowrap;overflow:hidden;height:40px;display:block}
 .fonts .fimg{display:flex;align-items:center;gap:2px}.fonts .fimg img{height:34px;width:auto;flex:none}
 @media (prefers-color-scheme:dark){.fonts .fimg img{filter:invert(1)}}
@@ -336,6 +339,9 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <p class="gh">用紙</p>
     <div class="grp"><div class="r"><span id="sPaperL">紙</span><div class="seg sm" id="sPaper" role="radiogroup" aria-labelledby="sPaperL"></div></div></div>
     <p class="foot" id="paperNote"></p>
+    <p class="gh" id="uiFontL">画面の書体</p>
+    <div class="grp fonts" id="uiFontList" role="radiogroup" aria-labelledby="uiFontL"></div>
+    <p class="foot">ボタンや見出しの文字の書体です。書く文字やお手本、保存・共有する画像は変わりません。選んだ書体は jsDelivr から読み込みます。</p>
     <div id="devFeel" hidden>
     <p class="gh">手触り調整（開発用）</p>
     <div class="grp">
@@ -429,7 +435,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       <p>運営：yuya（<a href="https://web-shodo.yuya.im/" target="_blank" rel="noopener">web-shodo.yuya.im</a>）</p>
       <p>ご意見・不具合・削除のご依頼は<a href="report.html" target="_blank" rel="noopener">お問い合わせフォーム</a>からどうぞ。</p>
       <p>書体：楷書・行書・古風は Yuji Syuku / Yuji Mai / Yuji Boku（SIL Open Font License）、玉ねぎ激・桜鯰は各作者の利用規約の範囲で、文字の画像としてのみ使っています。</p>
-      <p>画面の文字：Noto Serif JP（Google／SIL Open Font License 1.1）。</p>
+      <p>画面の文字：Noto Serif JP ほか、設定で選べる Zen Old Mincho・しっぽり明朝・解星・BIZ UDP明朝・さわらび明朝・ひな明朝・Zen Antique・しっぽりアンチックの各書体（いずれも Google Fonts／SIL Open Font License 1.1）。</p>
     </div></div>
     <p class="gh">免責</p>
     <div class="grp"><div class="txt">
