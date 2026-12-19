@@ -1309,7 +1309,17 @@ const PLAY_GAP = 0.45, PLAY_FADE = 0.4;
 // how early the dissolve into the real image starts, and how long it takes (s); the work's page can tune
 // these with ?debug-mode (passed as &lead=&settle= and live via postMessage)
 const playTune = (() => { const q = new URLSearchParams(location.search), n = (k, a, b, d) => { const v = parseFloat(q.get(k)); return isFinite(v) ? clamp(v, a, b) : d; };
-  return { lead: n('lead', 0, 3, 0.3), settle: n('settle', 0.1, 3, 1.5) }; })();
+  const m = q.get('morph');
+  return { lead: n('lead', 0, 3, 0.3), settle: n('settle', 0.1, 3, 1.5), mode: m === 'auto' || m === 'off' ? m : 'on' }; })();
+// 自動: scaled to how long the replay runs on screen (≤ about 5 s): a short piece dissolves quickly,
+// a long one more slowly; 5 s gives about the hand-tuned 0.4 s / 1.5 s
+const autoTune = (dur) => ({ lead: clamp(dur * 0.08, 0.15, 0.5), settle: clamp(dur * 0.3, 0.5, 1.8) });
+const playDur = () => (play.total || 0) / (play.speed || 1);
+function tuneNow() {
+  if (playTune.mode === 'off') return { lead: 0, settle: 0 }; // no dissolve: cut to the real image at the end
+  if (playTune.mode === 'auto') return autoTune(playDur());
+  return playTune;
+}
 // Plays by itself once, then stays on the finished work; the ↺ button plays it again. The simulation
 // never comes out exactly as the original (the ink runs a little differently each time), so as the
 // last stroke settles the picture dissolves slowly into the real finished image.
@@ -1328,7 +1338,7 @@ async function playLoad(id) {
     play.fin = finishedImage();
     setupPaper();
     if (play.fin) { play.fin.style.opacity = '1'; } // the real work shows until the first round starts
-    try { parent.postMessage({ shodo: 'ready' }, location.origin); } catch (e) {}
+    try { parent.postMessage({ shodo: 'ready', dur: playDur(), auto: autoTune(playDur()) }, location.origin); } catch (e) {}
     setTimeout(playStart, 600);
   } catch (e) {
     console.warn(e);
@@ -1347,7 +1357,7 @@ function finishedImage() {
 if (PLAY_ID) addEventListener('message', (e) => {
   if (e.origin !== location.origin || !e.data) return;
   if (e.data.shodo === 'again' && !play.on) playStart();
-  if (e.data.shodo === 'tune') { playTune.lead = clamp(+e.data.lead || 0, 0, 3); playTune.settle = clamp(+e.data.settle || 1.5, 0.1, 3); }
+  if (e.data.shodo === 'tune') { playTune.lead = clamp(+e.data.lead || 0, 0, 3); playTune.settle = clamp(+e.data.settle || 1.5, 0.1, 3); if (['on', 'auto', 'off'].includes(e.data.mode)) playTune.mode = e.data.mode; }
 });
 function fade(to, sec) { const f = play.fin; if (!f) return Promise.resolve(); f.style.transition = `opacity ${sec}s ease-in-out`; f.style.opacity = String(to); return new Promise(r => setTimeout(r, sec * 1000)); }
 async function playStart() {
@@ -1360,7 +1370,7 @@ async function playStart() {
 // before the end), so there's no pause in which the replay's small differences can be noticed
 function playFadeIn() {
   if (play.fading) return play.fading;
-  return (play.fading = fade(1, playTune.settle)); // the real image already carries the seal
+  return (play.fading = fade(1, tuneNow().settle)); // the real image already carries the seal
 }
 async function playDone() {
   await playFadeIn();
@@ -1369,7 +1379,7 @@ async function playDone() {
 function playTick(now) {
   const dt = Math.min(0.1, (now - play.last) / 1000) * play.speed; play.last = now;
   play.el += dt;
-  if (!play.fading && play.total - play.el <= playTune.lead * play.speed) playFadeIn();
+  if (!play.fading && play.total - play.el <= tuneNow().lead * play.speed) playFadeIn();
   if (play.wait > 0) { play.wait -= dt; return; }
   const r = play.recs[play.i];
   if (!r) { play.on = false; playDone(); return; }
