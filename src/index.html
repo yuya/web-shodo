@@ -222,6 +222,12 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .sw2[aria-checked=true]{background:var(--green)}
 .sw2[aria-checked=true]::after{transform:translateX(20px)}
 .seg.sm{min-width:0;flex:0 1 230px}
+.seg.papers{margin:8px}
+.seg.papers button{flex-direction:column;justify-content:flex-end;gap:5px;min-height:96px;padding:10px 4px 8px}
+.seg.papers .pv{display:block;border-radius:1.5px;background:#f6f3eb;box-shadow:0 0 0 1px rgba(0,0,0,.18),0 1px 2px rgba(0,0,0,.12)}
+.seg.papers .pv.gold{box-shadow:0 0 0 1px rgba(0,0,0,.18),inset 0 0 0 1.5px #c9a64a}
+.seg.papers .pn{font:700 15px/1 var(--font)}
+.seg.papers .pd{font:400 11px/1 var(--font);color:var(--label-2);font-variant-numeric:tabular-nums}
 .seg.sm button{min-height:32px;font-size:15px}
 /* slider rows stack: label, then a full-width track, then the end captions under each end.
    Every track lines up whatever the label or caption length (also after translation). */
@@ -338,8 +344,8 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       <div class="r"><span id="sVertL">紙を立てて書く</span><button class="sw2" role="switch" id="sVertical" aria-labelledby="sVertL"></button></div>
     </div>
     <p class="foot">紙を立てると、筆を止めてたまった墨が下へ流れて垂れます。書道パフォーマンスのような書き方です。</p>
-    <p class="gh">用紙</p>
-    <div class="grp"><div class="r"><span id="sPaperL">紙</span><div class="seg sm" id="sPaper" role="radiogroup" aria-labelledby="sPaperL"></div></div></div>
+    <p class="gh" id="sPaperGh">用紙</p>
+    <div class="grp"><div class="seg papers" id="sPaper" role="radiogroup" aria-labelledby="sPaperGh"></div></div>
     <p class="foot" id="paperNote"></p>
     <p class="gh" id="uiFontL">画面の書体</p>
     <div class="grp fonts" id="uiFontList" role="radiogroup" aria-labelledby="uiFontL"></div>

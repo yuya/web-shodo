@@ -845,7 +845,10 @@ toggle('sSplatter', () => S.splatter, v => { S.splatter = v; save(); });
 toggle('sDrops', () => S.drops, v => { S.drops = v; save(); });
 toggle('sVertical', () => S.vertical, v => { S.vertical = v; save(); if (eng) eng.setVertical(v); });
 const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + ' 紙を変えると、いま書いている作品は消えます。'; };
-const paintPaper = segment('sPaper', Object.values(PAPERS).map(p => [p.id, p.name]), () => S.paper, v => {
+// each paper drawn to one common scale (the tallest, 書初, 44 px high), so the sizes compare at a glance
+const PAPER_PX = 44 / Math.max(...Object.values(PAPERS).map(p => p.h));
+const paperLabel = (p) => `<span class="pv${p.border ? ' gold' : ''}" style="width:${(p.w * PAPER_PX).toFixed(1)}px;height:${(p.h * PAPER_PX).toFixed(1)}px" aria-hidden="true"></span><span class="pn">${p.name}</span><span class="pd">${(p.w / 10).toFixed(1).replace(/\.0$/, '')}×${(p.h / 10).toFixed(1).replace(/\.0$/, '')} cm</span>`;
+const paintPaper = segment('sPaper', Object.values(PAPERS).map(p => [p.id, paperLabel(p)]), () => S.paper, v => {
   if (v === S.paper) return;
   const go = () => { S.paper = v; save(); setSheetShare(null); setupPaper(); tlReset(); inked = false; paintInkUI(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); };
   if (eng && eng.canUndo()) confirmBox(`${PAPERS[v].name}に変えますか？`, 'いまの作品は消えて、取り消しでも戻せません。', '紙を変える').then(ok => { if (ok) go(); else paintPaper(); });
