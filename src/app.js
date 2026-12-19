@@ -1180,7 +1180,7 @@ $('shareDel').addEventListener('click', async () => {
 });
 $('shareGo').addEventListener('click', async () => {
   if (!shareUrl) return;
-  try { await navigator.share({ title: 'Web書道', text: 'Web書道で書きました #Web書道', url: shareUrl }); }
+  try { await navigator.share({ title: 'Web書道', text: '#Web書道 で書きました。', url: shareUrl }); }
   catch (e) { /* cancelled */ }
 });
 $('shareCopy').addEventListener('click', async () => {
