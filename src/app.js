@@ -686,7 +686,6 @@ function renderDock() {
   inks.innerHTML = INKS.map(i => `<button class="sw" role="radio" aria-checked="${i.id === S.ink}" aria-label="${i.name}" title="${i.name}" data-i="${i.id}" style="--c:${swatchColor(i.A)}"><i></i></button>`).join('')
     + `<label class="sw custom${S.ink === 'custom' ? ' picked' : ''}" role="radio" aria-checked="${S.ink === 'custom'}" aria-label="好きな色" title="好きな色" style="--c:${S.custom}"><i></i><input type="color" id="customInk" value="${S.custom}" aria-label="好きな色を選ぶ"></label>`;
   const k = PAPERS[S.paper], b = brushAt(S.bstep), ink = INKS.find(x => x.id === S.ink);
-  $('sub').textContent = `${k.name} · ${b.name} · ${ink ? ink.name : '好きな色'}`;
   const sel = inks.querySelector('[aria-checked=true]');
   if (sel && sel.scrollIntoView && renderDock.ready) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   renderDock.ready = true;
@@ -699,7 +698,6 @@ function paintBrush() {
   const d = 6 + 30 * Math.log(r / R_MIN) / Math.log(R_MAX / R_MIN);
   $('bDot').style.setProperty('--d', d.toFixed(1) + 'px');
   $('bZones').querySelectorAll('span').forEach((s, i) => s.classList.toggle('on', ZONES[i] === z));
-  const sub = $('sub'); if (sub) { const k = PAPERS[S.paper], ink = INKS.find(x => x.id === S.ink); sub.textContent = `${k.name} · ${z[0]} · ${ink ? ink.name : '好きな色'}`; }
 }
 (function buildBrushSlider() {
   const el = $('bSize'); el.min = 1; el.max = STEPS; el.step = 1;
@@ -711,7 +709,7 @@ function paintBrush() {
   el.addEventListener('change', () => { save(); });
 })();
 $('inks').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; S.ink = b.dataset.i; save(); renderDock(); });
-$('inks').addEventListener('input', (e) => { if (e.target.id !== 'customInk') return; S.custom = e.target.value; S.ink = 'custom'; save(); const l = e.target.parentElement; l.style.setProperty('--c', S.custom); l.classList.add('picked'); $('inks').querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x === l)); $('sub').textContent = `${PAPERS[S.paper].name} · ${zoneOf(S.bstep)[0]} · 好きな色`; });
+$('inks').addEventListener('input', (e) => { if (e.target.id !== 'customInk') return; S.custom = e.target.value; S.ink = 'custom'; save(); const l = e.target.parentElement; l.style.setProperty('--c', S.custom); l.classList.add('picked'); $('inks').querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x === l)); });
 $('inks').addEventListener('change', (e) => { if (e.target.id === 'customInk') renderDock(); });
 
 /* ---------- menu ---------- */
