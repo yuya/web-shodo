@@ -40,7 +40,7 @@ function brushAt(i) {
   const t = clamp((L - Math.log(a.R)) / (Math.log(b.R) - Math.log(a.R)), 0, 1), m = (u, v) => u + (v - u) * t;
   return { R: r, name: zoneOf(i)[0], tip: m(a.tip, b.tip), aniso: m(a.aniso, b.aniso), cap: m(a.cap, b.cap), lanes: m(a.lanes, b.lanes), splat: m(a.splat, b.splat), drop: m(a.drop, b.drop) };
 }
-const WORDS = ['道', '迎春', '希望', '初日の出', '夢', '挑戦', '笑門来福', '飛躍', '謹賀新年'];
+const WORDS = ['道', '花', '木', '光', '空', '朝日', '自由', '夢中', '情熱', '解放'];
 const GFONTS = {
   kaisho: { label: '楷書', family: 'Yuji Syuku', pkg: 'yuji-syuku@5.3.2' },
   // licensed for images only: outlines come from our own server (/api/glyph, one PNG per character), the font file never ships
