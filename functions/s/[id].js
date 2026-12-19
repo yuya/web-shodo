@@ -91,7 +91,7 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="wor
     var box = document.createElement('div'); box.className = 'tune';
     box.innerHTML = '<div class="modes" role="radiogroup" aria-label="モーフィング">'
       + '<button data-m="on">手動</button><button data-m="auto">自動</button><button data-m="off">オフ</button></div>'
-      + '<label>溶け込み開始 <b id="tl"></b><input type="range" id="tlr" min="0" max="3" step="0.05"></label>'
+      + '<label>溶け込み開始 <b id="tl"></b><input type="range" id="tlr" min="-3" max="3" step="0.05"></label>'
       + '<label>溶け込み時間 <b id="ts"></b><input type="range" id="tsr" min="0.1" max="3" step="0.05"></label>'
       + '<small id="tnote"></small>';
     fig.after(box);
@@ -102,13 +102,13 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="wor
       tl.disabled = ts.disabled = m !== 'on';
       if (m === 'auto' && auto) { tl.value = auto.lead; ts.value = auto.settle; }
       if (m === 'on') { tl.value = tune.lead; ts.value = tune.settle; }
-      document.getElementById('tl').textContent = m === 'off' ? '—' : (m === 'auto' && !auto ? '自動' : v.lead.toFixed(2) + ' 秒前');
+      document.getElementById('tl').textContent = m === 'off' ? '—' : (m === 'auto' && !auto ? '自動' : v.lead < 0 ? '書き終えて ' + (-v.lead).toFixed(2) + ' 秒後' : v.lead.toFixed(2) + ' 秒前');
       document.getElementById('ts').textContent = m === 'off' ? '—' : (m === 'auto' && !auto ? '自動' : v.settle.toFixed(2) + ' 秒');
       document.getElementById('tnote').textContent = m === 'off'
         ? 'モーフィングなし：再生が終わったら、そのまま本物の画像に切り替えます。'
         : m === 'auto'
           ? '再生の長さに合わせて自動で決めます' + (dur != null ? '（この作品は再生 ' + dur.toFixed(1) + ' 秒）' : '') + '。短い作品ほど早く短く、長い作品ほどゆっくり溶け込みます。'
-          : '最後の一画を書き終える何秒前から、本物の画像に移り始めるか／移り終わるまでの秒数。↺で確認できます。';
+          : '最後の一画を書き終える何秒前から、本物の画像に移り始めるか（マイナスは書き終えてから何秒後か）／移り終わるまでの秒数。↺で確認できます。';
     };
     paint();
     var send = function () {
