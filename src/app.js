@@ -55,12 +55,12 @@ const fontReady = (key) => !!GFONTS[key] && (!GFONTS[key].server || serverFonts.
    screen, paper and zoom. Real brushwork moves about 20–60 mm/s along a stroke and 150 mm/s and up in
    a はらい; 標準 gives the everyday width (≈80 %) at 30 mm/s and the full width at 8 mm/s and slower. */
 const FEELS = {
-  slow: { thick: 5, fast: 200, min: 0.45, press: 2.0, wet: 0.4 },
-  std: { thick: 8, fast: 250, min: 0.45, press: 1.6, wet: 0.5 },
-  brisk: { thick: 15, fast: 400, min: 0.4, press: 1.0, wet: 0.7 },
-  old: { thick: 40, fast: 1000, min: 0.36, press: 0.8, wet: 1.0 },
+  slow: { thick: 5, fast: 200, min: 0.45, press: 2.0, wet: 0.4, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
+  std: { thick: 8, fast: 250, min: 0.45, press: 1.6, wet: 0.5, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
+  brisk: { thick: 15, fast: 400, min: 0.4, press: 1.0, wet: 0.7, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
+  old: { thick: 40, fast: 1000, min: 0.36, press: 0.8, wet: 1.0, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
 };
-const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, { thick: 8, fast: 250, min: 0.45, press: 1.6, wet: 0.5 }), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false };
+const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, FEELS.std), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '迎春', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false };
 
 const KEY = 'kakizome.v1';
 // ?play=<id>: replay a shared work's strokes (the 書いているところ on its page). Nothing is read from or
@@ -79,7 +79,7 @@ if (!S.feel || typeof S.feel !== 'object') S.feel = Object.assign({}, DEF.feel);
 // 手触り調整 is a developer tool: shown only with ?debug-mode (or ?debug) in the URL.
 // Without it everyone writes with the standard feel, whatever was tuned before.
 const DEBUG = /(?:^|[?&])debug(?:-mode)?(?:=(?!0|false)|&|$)/.test(location.search);
-for (const k of ['thick', 'fast', 'min', 'press', 'wet']) if (!(S.feel[k] > 0)) S.feel[k] = FEELS.std[k];
+for (const k of Object.keys(FEELS.std)) if (!(typeof S.feel[k] === 'number' && S.feel[k] >= 0)) S.feel[k] = FEELS.std[k];
 if (!DEBUG) Object.assign(S.feel, FEELS.std, { preset: 'std', hud: false });
 if (PLAY_ID) { S.guide.show = false; S.tipsSeen = true; S.shareMotion = false; }
 if ((S.v || 1) < 2) { S.bstep = clamp(S.bstep - 1, 1, STEPS); S.harai = true; S.v = 2; }
@@ -817,7 +817,9 @@ slider('sAmount', () => S.amount, v => { S.amount = v; save(); });
 slider('sKasure', () => S.kasure, v => { S.kasure = v; save(); });
 slider('sBleed', () => S.bleed, v => { S.bleed = v; save(); applySim(); });
 /* 手触り調整（開発用） */
-const FEEL_KEYS = [['fThick', 'thick', v => `${v} mm/秒`], ['fFast', 'fast', v => `${v} mm/秒`], ['fMin', 'min', v => `${Math.round(v * 100)}%`], ['fPress', 'press', v => `${(+v).toFixed(1)} 秒`], ['fWet', 'wet', v => `${Math.round(v * 100)}%`]];
+const pct = v => `${Math.round(v * 100)}%`;
+const FEEL_KEYS = [['fThick', 'thick', v => `${v} mm/秒`], ['fFast', 'fast', v => `${v} mm/秒`], ['fMin', 'min', pct], ['fPress', 'press', v => `${(+v).toFixed(1)} 秒`], ['fWet', 'wet', pct],
+  ['fLean', 'lean', pct], ['fInDep', 'inDep', v => `×${(1 + +v).toFixed(1)}`], ['fRKeep', 'rKeep', pct], ['fRLen', 'rLen', v => `${(+v).toFixed(2)} 秒`], ['fRTurn', 'rTurn', v => `${Math.round(v * 57)}°`]];
 const feelPaints = [];
 const paintFeelValues = () => FEEL_KEYS.forEach(([id, k, f]) => { $(id + 'V').textContent = f(S.feel[k]); });
 FEEL_KEYS.forEach(([id, k]) => feelPaints.push(slider(id, () => S.feel[k], v => { S.feel[k] = v; S.feel.preset = 'custom'; $('fPreset').value = 'custom'; paintFeelValues(); save(); })));
@@ -1073,9 +1075,6 @@ async function openShare() {
   showSheet('shareSheet');
   const mk = $('shareMake'), note = $('shareNote');
   $('shareGo').hidden = $('shareCopy').hidden = $('shareDel').hidden = true; $('shareConsent').hidden = false;
-  vidFile = null; const vb = $('shareVid'); vb.disabled = false; vb.textContent = '書き順の動画を送る';
-  $('vidNote').textContent = '動画はこの端末の中でつくり、Instagram・X・LINEなどへ直接渡します。サーバーには送りません。';
-  $('vidBox').hidden = !(canMP4 && navigator.canShare && tlHasStrokes());
   mk.hidden = false; mk.disabled = true; shareUrl = ''; shareBlobs = null;
   note.textContent = '共有用の画像をつくっています…';
   $('ogImg').style.visibility = 'hidden';
@@ -1122,29 +1121,6 @@ $('shareMake').addEventListener('click', async () => {
     note.textContent = e.message === 'rate_limited' ? '短い時間に共有しすぎています。少し待ってからお試しください。' : 'リンクをつくれませんでした。通信を確かめて、もう一度お試しください。';
     mk.disabled = false;
   }
-});
-// 書き順の動画: made here, handed straight to the OS share sheet (two taps on iPhone: making it takes
-// longer than the browser lets a tap count as "the user asked to share")
-let vidFile = null;
-$('shareVid').addEventListener('click', async () => {
-  const b = $('shareVid'), note = $('vidNote');
-  if (vidFile) {
-    try { await navigator.share({ files: [vidFile], text: '#Web書道 で書き初め' }); } catch (e) { /* cancelled */ }
-    return;
-  }
-  b.disabled = true;
-  try {
-    const out = await makeTimelapse('mp4', (p) => { b.textContent = `動画をつくっています… ${Math.round(p * 100)}%`; });
-    if (!out) throw new Error('none');
-    const f = new File([out], `web-shodo-${fileStamp()}.${extOf(out)}`, { type: out.type });
-    if (!(navigator.canShare && navigator.canShare({ files: [f] }))) {
-      b.textContent = '書き順の動画を送る'; note.textContent = 'この端末では動画を直接送れません。⋯メニューの「画像を保存」でMP4を選ぶと保存できます。';
-      return;
-    }
-    vidFile = f; b.textContent = '動画を送る'; note.textContent = `動画ができました（${fmtSize(out.size)}）。もう一度押すと、送り先を選べます。`;
-  } catch (e) {
-    b.textContent = '書き順の動画を送る'; note.textContent = '動画をつくれませんでした。';
-  } finally { b.disabled = false; }
 });
 $('shareDel').addEventListener('click', async () => {
   if (!shareId || !(await confirmBox('リンクを削除しますか？', 'このリンクを開いても、作品は表示されなくなります。元に戻せません。', '削除'))) return;
@@ -1254,7 +1230,8 @@ function tlSettingsSafe(s0, paper) {
     custom: /^#[0-9a-f]{6}$/i.test(s.custom || '') ? s.custom : DEF.custom,
     density: num(s.density, 0, 1, DEF.density), amount: num(s.amount, 0, 1, DEF.amount), bleed: num(s.bleed, 0, 1, DEF.bleed),
     kasure: num(s.kasure, 0, 1, DEF.kasure), splatter: !!s.splatter, drops: !!s.drops, vertical: !!s.vertical, harai: s.harai !== false,
-    feel: { thick: num(f.thick, 1, 80, 8), fast: num(f.fast, 20, 3000, 250), min: num(f.min, 0.1, 1, 0.45), press: num(f.press, 0.1, 5, 1.6), wet: num(f.wet, 0, 2, 0.5), lean: num(f.lean, 0, 1, 0.85) },
+    feel: { thick: num(f.thick, 1, 80, 8), fast: num(f.fast, 20, 3000, 250), min: num(f.min, 0.1, 1, 0.45), press: num(f.press, 0.1, 5, 1.6), wet: num(f.wet, 0, 2, 0.5), lean: num(f.lean, 0, 1, 0.85),
+      inDep: num(f.inDep, 0, 8, 3), rKeep: num(f.rKeep, 0, 1, 0.7), rLen: num(f.rLen, 0.05, 0.6, 0.2), rTurn: num(f.rTurn, 0, 0.8, 0.22) },
   };
 }
 async function tlUnpack(blob) {

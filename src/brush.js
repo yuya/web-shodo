@@ -123,7 +123,7 @@ class Brush {
         // 右払い keeps its body: heading down-right, speeding up thins it far less (the brush is pressed
         // into the sweep, not lifted), so it can end broad — 左払い still thins as before
         const rd = c.harai ? rightDown(this.dir[0], this.dir[1]) : 0;
-        pt = 1 - (1 - F.min) * (1 - 0.7 * rd) * t * t * (3 - 2 * t);
+        pt = 1 - (1 - F.min) * (1 - (F.rKeep ?? 0.7) * rd) * t * t * (3 - 2 * t);
       }
       pt += (1 - pt) * 0.6 * this.press; // a pressed-down brush doesn't thin out just because the hand speeds up
       pt *= 0.16 + 0.84 * smooth(0, 95, this.tProc - this.t0);
@@ -170,7 +170,7 @@ class Brush {
     else { b[o] = x0; b[o + 1] = y0; b[o + 2] = x1; b[o + 3] = y1; }
     // 入り: where the brush lands while already moving, a loaded brush still leaves solid ink — give the
     // first stretch more time so it doesn't come out as a soft grey ramp
-    const dDep = dt * (1 + 3 * smooth(c.R * 1.5, 0, this.arc));
+    const dDep = dt * (1 + (F.inDep ?? 3) * smooth(c.R * 1.5, 0, this.arc));
     b[o + 4] = this.rPrev; b[o + 5] = r; b[o + 6] = lh > 0.04 * r ? -dDep : dDep; b[o + 7] = flow;
     b[o + 8] = this.dPrev; b[o + 9] = dry; b[o + 10] = ang0; b[o + 11] = ang;
     b[o + 12] = this.arc; b[o + 13] = len; b[o + 14] = this.p; b[o + 15] = this.still;
@@ -252,7 +252,7 @@ class Brush {
       // sharp tip, not a thin tail. The tip turns a little toward the horizontal, as the wrist turns out.
       const p0 = Math.max(this.p, 0.05), ux = vx / sp, uy = vy / sp;
       let bx = this.pos[0], by = this.pos[1], p = p0, T = 0;
-      const Th = 0.03, Tend = 0.2, turn = -0.22 * rdEnd;
+      const Fe = c.feel || {}, Th = 0.03, Tend = Th + (Fe.rLen ?? 0.2) - 0.03, turn = -(Fe.rTurn ?? 0.22) * rdEnd;
       let ang = Math.atan2(vy, vx), v = Math.max(sp, c.R * 14);
       while (T < Tend) {
         v *= Math.exp(-dt / 0.3);

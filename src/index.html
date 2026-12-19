@@ -350,6 +350,11 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       <div class="r"><label for="fMin">一番細いときの太さ <b class="fv" id="fMinV"></b></label><div class="sl"><span>細い</span><input type="range" id="fMin" min="0.25" max="0.8" step="0.01"><span>太い</span></div></div>
       <div class="r"><label for="fPress">溜めにかかる時間 <b class="fv" id="fPressV"></b></label><div class="sl"><span>短い</span><input type="range" id="fPress" min="0.3" max="4" step="0.1"><span>長い</span></div></div>
       <div class="r"><label for="fWet">止めたときのにじみ <b class="fv" id="fWetV"></b></label><div class="sl"><span>少</span><input type="range" id="fWet" min="0.1" max="1" step="0.05"><span>多</span></div></div>
+      <div class="r"><label for="fLean">書き出し・溜めの角張り <b class="fv" id="fLeanV"></b></label><div class="sl"><span>丸い</span><input type="range" id="fLean" min="0" max="1" step="0.05"><span>角張る</span></div></div>
+      <div class="r"><label for="fInDep">書き出しの墨の乗り <b class="fv" id="fInDepV"></b></label><div class="sl"><span>薄い</span><input type="range" id="fInDep" min="0" max="6" step="0.5"><span>濃い</span></div></div>
+      <div class="r"><label for="fRKeep">右払いの胴の太さ <b class="fv" id="fRKeepV"></b></label><div class="sl"><span>細る</span><input type="range" id="fRKeep" min="0" max="1" step="0.05"><span>保つ</span></div></div>
+      <div class="r"><label for="fRLen">右払いの刃の長さ <b class="fv" id="fRLenV"></b></label><div class="sl"><span>短い</span><input type="range" id="fRLen" min="0.08" max="0.45" step="0.01"><span>長い</span></div></div>
+      <div class="r"><label for="fRTurn">右払いの先の返り <b class="fv" id="fRTurnV"></b></label><div class="sl"><span>まっすぐ</span><input type="range" id="fRTurn" min="0" max="0.6" step="0.02"><span>水平へ</span></div></div>
       <div class="r"><span id="fHudL">書いている速さを表示</span><button class="sw2" role="switch" id="fHud" aria-labelledby="fHudL"></button></div>
     </div>
     <p class="foot">速さは紙の上の実寸（mm/秒）です。本物の書道の送筆は秒速20〜60mmほど、払いで150mm以上。「標準」は秒速30mmで普段の太さ（約8割）、秒速8mm以下で一番太くなります。</p>
@@ -376,11 +381,6 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   <div class="grab" aria-hidden="true"></div>
   <div class="sh"><h2 id="shT">作品を共有</h2><button class="done" data-close>閉じる</button></div>
   <div class="sb">
-    <div id="vidBox" hidden>
-      <button class="btn pri" id="shareVid">書き順の動画を送る</button>
-      <p class="foot" id="vidNote" style="margin:8px 8px 18px">動画はこの端末の中でつくり、Instagram・X・LINEなどへ直接渡します。サーバーには送りません。</p>
-      <p class="gh">リンクで共有</p>
-    </div>
     <img class="prev ogprev" id="ogImg" alt="共有したときに表示される画像のプレビュー">
     <p class="foot" id="shareNote" style="text-align:center;margin:12px 8px 14px;-webkit-user-select:text;user-select:text;word-break:break-all"></p>
     <div class="grp consent" id="shareConsent">
