@@ -1196,7 +1196,8 @@ $('shareDel').addEventListener('click', async () => {
 });
 $('shareGo').addEventListener('click', async () => {
   if (!shareUrl) return;
-  try { await navigator.share({ title: 'Web書道', text: '#Web書道 で書きました。', url: shareUrl }); }
+  // the link goes inside the text: given text and url separately, the X app (and some others) keep only the url
+  try { await navigator.share({ text: `#Web書道 で書きました。\n${shareUrl}` }); }
   catch (e) { /* cancelled */ }
 });
 $('shareCopy').addEventListener('click', async () => {
