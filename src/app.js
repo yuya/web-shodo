@@ -1310,7 +1310,7 @@ const PLAY_GAP = 0.45, PLAY_FADE = 0.4;
 // these with ?debug-mode (passed as &lead=&settle= and live via postMessage)
 const playTune = (() => { const q = new URLSearchParams(location.search), n = (k, a, b, d) => { const v = parseFloat(q.get(k)); return isFinite(v) ? clamp(v, a, b) : d; };
   const m = q.get('morph');
-  return { lead: n('lead', 0, 3, 0.3), settle: n('settle', 0.1, 3, 1.5), mode: m === 'auto' || m === 'off' ? m : 'on' }; })();
+  return { lead: n('lead', 0, 3, 0.3), settle: n('settle', 0.1, 3, 1.5), mode: m === 'on' || m === 'off' ? m : 'auto' }; })();
 // 自動: scaled to how long the replay runs on screen (≤ about 5 s): a short piece dissolves quickly,
 // a long one more slowly; 5 s gives about the hand-tuned 0.4 s / 1.5 s
 const autoTune = (dur) => ({ lead: clamp(dur * 0.08, 0.15, 0.5), settle: clamp(dur * 0.3, 0.5, 1.8) });
