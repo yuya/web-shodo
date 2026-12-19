@@ -23,7 +23,7 @@ export async function onRequestGet({ params, env, request }) {
   const og = `${ib}/og.jpg`;
   const webp = await bucket.head(`s/${id}/img.webp`);
   const img = `${ib}/img.${webp ? 'webp' : 'jpg'}`;
-  const title = 'Web書道 — 書き初め';
+  const title = 'Web書道 - 指先で書く書道';
   const desc = '指やペンで、本物の墨のようににじむ書き初め。あなたも一筆どうぞ。';
 
   const html = `<!doctype html>
