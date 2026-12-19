@@ -14,6 +14,8 @@ function crPoint(P0, P1, P2, P3, s) {
   return L(B1, B2, t1, t2);
 }
 
+// 右払い: how much a direction heads down to the right (0..1, full between ~15° and ~60° below horizontal)
+const rightDown = (ux, uy) => { if (ux <= 0) return 0; const a = Math.atan2(uy, ux) * 180 / Math.PI; return clamp(Math.min(a / 15, (80 - a) / 20), 0, 1); };
 const LEAN = [Math.cos(0.8), Math.sin(0.8)]; // the slant of a leaning brush on the paper (≈46°, down to the right)
 
 class Brush {
@@ -118,7 +120,10 @@ class Brush {
       else {
         // full width at F.thick mm/s and slower, thinnest (F.min) at F.fast and faster, eased on a log scale
         const t = clamp(Math.log(Math.max(this.vmm, 0.1) / F.thick) / Math.log(F.fast / F.thick), 0, 1);
-        pt = 1 - (1 - F.min) * t * t * (3 - 2 * t);
+        // 右払い keeps its body: heading down-right, speeding up thins it far less (the brush is pressed
+        // into the sweep, not lifted), so it can end broad — 左払い still thins as before
+        const rd = c.harai ? rightDown(this.dir[0], this.dir[1]) : 0;
+        pt = 1 - (1 - F.min) * (1 - 0.7 * rd) * t * t * (3 - 2 * t);
       }
       pt += (1 - pt) * 0.6 * this.press; // a pressed-down brush doesn't thin out just because the hand speeds up
       pt *= 0.16 + 0.84 * smooth(0, 95, this.tProc - this.t0);
@@ -163,7 +168,10 @@ class Brush {
     // copies would blur the edge into a grey fringe
     if (lh > 0.04 * r) { const ax = this.anc[0], ay = this.anc[1]; b[o] = ax - lx; b[o + 1] = ay - ly; b[o + 2] = ax + lx; b[o + 3] = ay + ly; }
     else { b[o] = x0; b[o + 1] = y0; b[o + 2] = x1; b[o + 3] = y1; }
-    b[o + 4] = this.rPrev; b[o + 5] = r; b[o + 6] = lh > 0.04 * r ? -dt : dt; b[o + 7] = flow;
+    // 入り: where the brush lands while already moving, a loaded brush still leaves solid ink — give the
+    // first stretch more time so it doesn't come out as a soft grey ramp
+    const dDep = dt * (1 + 3 * smooth(c.R * 1.5, 0, this.arc));
+    b[o + 4] = this.rPrev; b[o + 5] = r; b[o + 6] = lh > 0.04 * r ? -dDep : dDep; b[o + 7] = flow;
     b[o + 8] = this.dPrev; b[o + 9] = dry; b[o + 10] = ang0; b[o + 11] = ang;
     b[o + 12] = this.arc; b[o + 13] = len; b[o + 14] = this.p; b[o + 15] = this.still;
     this.n++;
@@ -237,7 +245,27 @@ class Brush {
     const dt = 1 / 240;
     // 払い補助 (option): a gentler flick still counts as はらい, and the tail runs longer and tapers slower
     const H = c.harai ? { thr: 90, T: 0.2, vk: 0.09, pk: 0.05 } : { thr: 150, T: 0.12, vk: 0.05, pk: 0.024 };
-    if (spCss > H.thr && pts.length > 2) {
+    const rdEnd = c.harai && sp > 0 ? rightDown(vx / sp, vy / sp) : 0;
+    if (rdEnd > 0.5 && spCss > H.thr * 0.6 && pts.length > 2) {
+      // 右払い: the brush stays pressed as it slides out, then lifts over about two widths of travel. Its
+      // lower edge runs on straight while the upper edge comes down to meet it: a broad blade with a
+      // sharp tip, not a thin tail. The tip turns a little toward the horizontal, as the wrist turns out.
+      const p0 = Math.max(this.p, 0.05), ux = vx / sp, uy = vy / sp;
+      let bx = this.pos[0], by = this.pos[1], p = p0, T = 0;
+      const Th = 0.03, Tend = 0.2, turn = -0.22 * rdEnd;
+      let ang = Math.atan2(vy, vx), v = Math.max(sp, c.R * 14);
+      while (T < Tend) {
+        v *= Math.exp(-dt / 0.3);
+        const k = T < Th ? 0 : (T - Th) / (Tend - Th);
+        p = p0 * Math.pow(1 - k, 1.25);
+        if (k > 0) ang += turn * dt / (Tend - Th);
+        bx += Math.cos(ang) * v * dt; by += Math.sin(ang) * v * dt;
+        const nx = -Math.sin(ang), ny = Math.cos(ang), off = c.R * 0.95 * (p0 - p); // toward the lower edge
+        this._sub(bx + nx * off, by + ny * off, dt, -1, { p: Math.max(p, 0.02), prog: k * 0.8 });
+        T += dt;
+      }
+      this._splatter(ux, uy, spCss, this.pos[0], this.pos[1], 1);
+    } else if (spCss > H.thr && pts.length > 2) {
       // はらい: the hand travels on while the brush leaves the paper
       const p0 = Math.max(this.p, 0.05), ux = vx / sp, uy = vy / sp;
       let x = this.pos[0], y = this.pos[1], p = p0, T = 0;

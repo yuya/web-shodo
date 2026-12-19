@@ -54,7 +54,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 <body>
 <style>
 .app{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
-.nav{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:4px max(10px,env(safe-area-inset-right)) 2px max(18px,env(safe-area-inset-left))}
+.nav{position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:4px max(10px,env(safe-area-inset-right)) 2px max(18px,env(safe-area-inset-left))}
 .title{margin:0;font:700 22px/1.1 var(--font);letter-spacing:.02em;white-space:nowrap}
 .title small{display:block;font:400 12px/1.3 var(--font);color:var(--label-2);letter-spacing:0}
 .capsule{display:flex;align-items:center;gap:0;border-radius:999px;padding:2px}
