@@ -58,6 +58,7 @@ export async function onRequestGet({ params, env, request }) {
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;background:var(--bg);color:var(--label);display:flex;flex-direction:column;align-items:center;padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
 h1{font-weight:700;font-size:22px;margin:4px auto 16px;width:100%;max-width:560px;white-space:nowrap}
+h1 a.home{color:inherit;text-decoration:none}
 img{display:block;width:100%;max-width:560px;height:auto;max-height:72dvh;object-fit:contain;box-shadow:0 6px 24px rgba(0,0,0,.18);background:#f6f3ec}
 a{display:flex;align-items:center;justify-content:center;width:100%;max-width:560px;min-height:50px;margin-top:20px;border-radius:14px;background:var(--accent);color:#fff;font-weight:700;font-size:17px;text-decoration:none}
 p{color:var(--label-2);font-size:13px;margin:12px 0 0;width:100%;max-width:560px;line-height:1.5}
@@ -72,7 +73,7 @@ a.rep{display:inline;background:none;color:var(--label-2);font-weight:400;font-s
 </style>
 </head>
 <body>
-<h1>Web書道</h1>
+<h1><a href="/" class="home"><span style="margin-right:.125em">Web</span>書道</a></h1>
 ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="work" src="${img}" alt="Web書道で書いた作品"><button class="again" id="again" type="button" aria-label="もう一度再生" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1-5.6 3.9l1.6.7A4.3 4.3 0 1 0 8 3.7V6L4.5 3 8 0z"/></svg></button></figure>
 <script>
 // 書いているところ: the drawing app in a frame, in replay-only mode, laid over the image. It plays once
@@ -86,8 +87,8 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="wor
     try { tune = JSON.parse(localStorage.getItem('shodo.playTune') || 'null'); } catch (e) {}
     tune = tune || { lead: 0.3, settle: 1.5 };
     var box = document.createElement('div'); box.className = 'tune';
-    box.innerHTML = '<label>溶け込み開始 <b id="tl"></b><input type="range" id="tlr" min="0" max="1.5" step="0.05"></label>'
-      + '<label>溶け込み時間 <b id="ts"></b><input type="range" id="tsr" min="0.1" max="2.5" step="0.05"></label>'
+    box.innerHTML = '<label>溶け込み開始 <b id="tl"></b><input type="range" id="tlr" min="0" max="3" step="0.05"></label>'
+      + '<label>溶け込み時間 <b id="ts"></b><input type="range" id="tsr" min="0.1" max="3" step="0.05"></label>'
       + '<small>最後の一画を書き終える何秒前から、本物の画像に移り始めるか／移り終わるまでの秒数。↺で確認できます。</small>';
     fig.after(box);
     var tl = document.getElementById('tlr'), ts = document.getElementById('tsr');

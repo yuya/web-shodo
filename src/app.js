@@ -1305,7 +1305,7 @@ const PLAY_GAP = 0.45, PLAY_FADE = 0.4;
 // how early the dissolve into the real image starts, and how long it takes (s); the work's page can tune
 // these with ?debug-mode (passed as &lead=&settle= and live via postMessage)
 const playTune = (() => { const q = new URLSearchParams(location.search), n = (k, a, b, d) => { const v = parseFloat(q.get(k)); return isFinite(v) ? clamp(v, a, b) : d; };
-  return { lead: n('lead', 0, 2, 0.3), settle: n('settle', 0.1, 3, 1.5) }; })();
+  return { lead: n('lead', 0, 3, 0.3), settle: n('settle', 0.1, 3, 1.5) }; })();
 // Plays by itself once, then stays on the finished work; the ↺ button plays it again. The simulation
 // never comes out exactly as the original (the ink runs a little differently each time), so as the
 // last stroke settles the picture dissolves slowly into the real finished image.
@@ -1343,7 +1343,7 @@ function finishedImage() {
 if (PLAY_ID) addEventListener('message', (e) => {
   if (e.origin !== location.origin || !e.data) return;
   if (e.data.shodo === 'again' && !play.on) playStart();
-  if (e.data.shodo === 'tune') { playTune.lead = clamp(+e.data.lead || 0, 0, 2); playTune.settle = clamp(+e.data.settle || 1.5, 0.1, 3); }
+  if (e.data.shodo === 'tune') { playTune.lead = clamp(+e.data.lead || 0, 0, 3); playTune.settle = clamp(+e.data.settle || 1.5, 0.1, 3); }
 });
 function fade(to, sec) { const f = play.fin; if (!f) return Promise.resolve(); f.style.transition = `opacity ${sec}s ease-in-out`; f.style.opacity = String(to); return new Promise(r => setTimeout(r, sec * 1000)); }
 async function playStart() {
