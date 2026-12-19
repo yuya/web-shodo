@@ -58,11 +58,13 @@ export async function onRequestGet({ params, env, request }) {
 @media (prefers-color-scheme:dark){:root{--bg:#000;--label:#fff;--label-2:rgba(235,235,245,.6);--accent:#c8422c}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;background:var(--bg);color:var(--label);display:flex;flex-direction:column;align-items:center;padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
-h1{font-weight:700;font-size:22px;margin:4px auto 16px;width:100%;max-width:560px;white-space:nowrap}
+h1{font-weight:700;font-size:22px;margin:4px auto 16px;white-space:nowrap;display:flex;justify-content:center}
 h1 a.home{display:inline-block;width:auto;min-height:0;margin:0;padding:0;border-radius:0;background:none;color:inherit;text-decoration:none}h1 .logo{display:block;height:22px;width:auto}
 img{display:block;width:100%;max-width:560px;height:auto;max-height:72dvh;object-fit:contain;box-shadow:0 6px 24px rgba(0,0,0,.18);background:#f6f3ec}
 a{display:flex;align-items:center;justify-content:center;width:100%;max-width:560px;min-height:50px;margin-top:20px;border-radius:14px;background:var(--accent);color:#fff;font-weight:700;font-size:17px;text-decoration:none}
-p{color:var(--label-2);font-size:13px;margin:12px 0 0;width:100%;max-width:560px;line-height:1.5}
+p{color:var(--label-2);font-size:13px;margin:12px 0 0;width:100%;max-width:560px;line-height:1.5;text-align:center}
+p.lead{color:var(--label);font-size:17px;margin-top:22px}
+a.try{width:var(--figW,100%)}
 figure{position:relative;margin:0;width:100%;max-width:560px}
 figure img{max-width:none;max-height:none}
 figure img{-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
@@ -122,7 +124,6 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="wor
     tune.gotReady = function (d) { if (d && isFinite(d.dur)) { dur = d.dur; auto = d.auto; paint(); } };
   }
   function go() {
-    fig.style.maxWidth = 'min(560px, calc(72dvh * ' + img.naturalWidth + ' / ' + img.naturalHeight + '))';
     f = document.createElement('iframe');
     f.title = '書いているところの再生'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
     f.src = '/?play=${id}&img=' + encodeURIComponent(img.currentSrc || img.src) + (tune ? '&lead=' + tune.lead + '&settle=' + tune.settle + '&morph=' + tune.mode : '');
@@ -144,9 +145,20 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="wor
   function ready() { if (img.naturalWidth > 0) go(); } // no image, no replay
   if (img.complete) ready(); else img.addEventListener('load', ready);
 })();
-</script>` : `<img src="${img}" alt="Web書道で書いた作品">`}
-<a href="/">自分も書いてみる</a>
-<p>指やペンで書ける書き初め<br>この作品は${untilJa}ごろまで表示されます<br><a class="rep" href="/report.html?id=${id}">この作品を報告する</a></p>
+</script>` : `<figure id="fig"><img id="work" src="${img}" alt="Web書道で書いた作品"></figure>`}
+<a class="try" href="/">自分も書いてみる</a>
+<p class="lead">指やマウスで描く『書道』</p>
+<p>この作品は${untilJa}ごろまで表示されます<br><a class="rep" href="/report.html?id=${id}">この作品を報告する</a></p>
+<script>
+// the sheet is as wide as the work's shape allows; the button below takes the same width
+(function () {
+  var fig = document.getElementById('fig'), img = document.getElementById('work');
+  if (!fig || !img) return;
+  function fit() { if (img.naturalWidth > 0) fig.style.maxWidth = 'min(560px, calc(72dvh * ' + img.naturalWidth + ' / ' + img.naturalHeight + '))'; }
+  if (img.complete) fit(); else img.addEventListener('load', fit);
+  if (window.ResizeObserver) new ResizeObserver(function () { document.body.style.setProperty('--figW', fig.getBoundingClientRect().width + 'px'); }).observe(fig);
+})();
+</script>
 </body>
 </html>`;
   return new Response(html, {
