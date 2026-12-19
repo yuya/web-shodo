@@ -1438,6 +1438,8 @@ const UI_FONTS = [
 ].map(([id, family, pkg, w, b]) => ({ id, family, pkg, w, b }));
 // combinations: headings (sheet titles, dialog titles) in one face, everything else in another
 UI_FONTS.splice(1, 0, { ...UI_FONTS.find(f => f.id === 'zenold'), id: 'zenmix', head: 'zenantiqueS', label: 'Zen Antique Soft ＋ Zen Old Mincho' });
+// Noto Serif JP already sets headings in ExtraBold (800) and the rest in Medium (500): say so, and show it
+Object.assign(UI_FONTS[0], { head: 'noto', label: 'Noto Serif JP ExtraBold ＋ Medium' });
 const UI_FONT_KEY = 'shodo.uiFont', uiCss = new Set();
 const uiFont = (id) => UI_FONTS.find(f => f.id === id) || UI_FONTS[0];
 function uiFontCss(f) {
