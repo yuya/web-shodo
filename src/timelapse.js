@@ -8,7 +8,8 @@ const tl = { recs: [], pos: 0, base: null, cur: null };
 const tlSettings = () => { const o = {}; for (const k of TL_KEYS) o[k] = typeof S[k] === 'object' && S[k] ? Object.assign({}, S[k]) : S[k]; return o; };
 
 function tlBegin(b, pen, sx, sy, t0, pr, area) {
-  const ppm = eng.ppm, rec = { s: tlSettings(), pen, cpm: view.rect.w / eng.kind.w, sd: b.c && b.c.seed, ev: [['b', sx / ppm, sy / ppm, 0, pr, area || 0]] };
+  const ppm = eng.ppm, rec = { s: tlSettings(), pen, cpm: view.rect.w / eng.kind.w, sd: b.c && b.c.seed, fx: [], ev: [['b', sx / ppm, sy / ppm, 0, pr, area || 0]] };
+  b.fxLog = rec.fx; // drops and splashes, filled in as they happen (the end's splash comes after tlEnd)
   tl.cur = rec;
   const add = b.add.bind(b), touch = b.touchSize.bind(b);
   b.add = (x, y, t, p) => { rec.ev.push(['a', x / ppm, y / ppm, t - t0, p]); return add(x, y, t, p); };
@@ -65,6 +66,8 @@ async function renderTimelapse({ fps, maxSec = 6, hold = 1, maxSide = 480, onFra
       const r = recs[i], s = r.s, dur = durs[i];
       E.params = simParams(s, E); E.setVertical(!!s.vertical);
       const cfg = strokeCfg(r.pen, s, E, E.ppm / r.cpm), T0 = 1e7 + tc * 1000;
+      if (r.sd != null) cfg.seed = r.sd; // same かすれ pattern …
+      if (Array.isArray(r.fx)) cfg.fxPlay = r.fx; // … and the same drops and splashes as on the sheet
       const ev = r.ev, b0 = ev[0];
       const B = new Brush(E, cfg, b0[1] * E.ppm, b0[2] * E.ppm, T0, b0[4], b0[5]);
       let ei = 1, local = 0, ended = false;

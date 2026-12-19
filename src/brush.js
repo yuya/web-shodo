@@ -29,7 +29,9 @@ class Brush {
     this.buf = new Float32Array(16 * 1024); this.n = 0;
     this.sbuf = new Float32Array(16 * 128); this.sn = 0;
     eng.beginStroke({ A: c.A, dens: c.dens, wet: c.wet, wk: c.wk, tau: c.tau, lanes: c.lanes, rough: c.rough, aniso: c.aniso, angle: c.angle, seed: c.seed });
-    if (c.dropChance > 0 && c.rand() < c.dropChance) this._drop();
+    // a replay re-plays the recorded drops and splashes (c.fxPlay) instead of rolling new ones
+    this.fxi = 0;
+    if (!c.fxPlay && c.dropChance > 0 && c.rand() < c.dropChance) this._drop();
   }
   // contact diameter (css px) relative to how the finger first landed; 1 when the device gives none
   touchSize(d) {
@@ -91,8 +93,15 @@ class Brush {
       this._sub(q.x, q.y, T / n, pr, null);
     }
   }
+  _fxDue(all) {
+    const f = this.c.fxPlay, k = this.c.ppm;
+    while (f && this.fxi < f.length && (all || f[this.fxi][9] <= this.tProc - this.t0)) {
+      const e = f[this.fxi++]; this._spl(e[0] * k, e[1] * k, e[2] * k, e[3] * k, e[4] * k, e[5], e[6], e[7], e[8], e[10]);
+    }
+  }
   _sub(x1, y1, dt, penP, lift) {
     const c = this.c, x0 = this.pos[0], y0 = this.pos[1];
+    if (c.fxPlay) this._fxDue(false);
     const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
     const vCss = len / Math.max(dt, 1e-4) / c.simPerCss;
     this.v += (vCss - this.v) * (1 - Math.exp(-dt / 0.03));
@@ -193,11 +202,13 @@ class Brush {
     if (this.n) { this.e.stamp(this.buf, this.n); this.n = 0; }
     if (this.sn) { this.e.splat(this.sbuf, this.sn); this.sn = 0; }
   }
-  _spl(x0, y0, x1, y1, r, water, crisp, lobes, amp) {
+  _spl(x0, y0, x1, y1, r, water, crisp, lobes, amp, seed) {
     if (this.sn >= 128) return;
-    const c = this.c, o = this.sn * 16, s = this.sbuf;
+    const c = this.c, o = this.sn * 16, s = this.sbuf, sv = seed ?? c.rand();
+    // 書き順の記録: every drop and splash is logged (paper mm, ms into the stroke, its shape) so a replay shows the same ones
+    if (this.fxLog && this.fxLog.length < 200) { const k = 1 / c.ppm; this.fxLog.push([x0 * k, y0 * k, x1 * k, y1 * k, r * k, water, crisp, lobes, amp, this.tProc - this.t0, sv]); }
     s[o] = x0; s[o + 1] = y0; s[o + 2] = x1; s[o + 3] = y1;
-    s[o + 4] = r; s[o + 5] = water; s[o + 6] = crisp; s[o + 7] = c.rand();
+    s[o + 4] = r; s[o + 5] = water; s[o + 6] = crisp; s[o + 7] = sv;
     s[o + 8] = lobes; s[o + 9] = amp; s[o + 10] = 0; s[o + 11] = 0;
     s[o + 12] = c.A[0] * c.dens; s[o + 13] = c.A[1] * c.dens; s[o + 14] = c.A[2] * c.dens; s[o + 15] = c.wetK;
     this.sn++;
@@ -218,6 +229,7 @@ class Brush {
   /* 飛沫: droplets flung off a fast, loaded brush */
   _splatter(ux, uy, spCss, px, py, scale) {
     const c = this.c, R = c.R, rnd = c.rand;
+    if (c.fxPlay) return;
     const s = clamp((spCss - 650) / 900, 0, 1) * c.splat * clamp(this.L * 1.5, 0, 1) * (scale || 1);
     if (s < 0.03) return;
     const n = Math.round(s * (3 + rnd() * 10));
@@ -281,6 +293,7 @@ class Brush {
       let p = this.p; const p0 = Math.max(p, 0.05);
       for (let i = 0; i < 9; i++) { p *= 0.72; this._sub(this.pos[0], this.pos[1], dt, -1, { p, prog: 1 - p / p0 }); }
     }
+    if (c.fxPlay) this._fxDue(true);
     this._flush();
     this.e.endStroke();
   }

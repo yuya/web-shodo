@@ -1242,7 +1242,8 @@ async function tlPack() {
       if (e[0] === 's') return ['s', Math.round(e[1])];
       return ['e', Math.round(e[1])];
     });
-    out.recs.push({ s: r.s, pen: r.pen ? 1 : 0, cpm: +(+r.cpm).toFixed(4), sd: typeof r.sd === 'number' ? +r.sd.toFixed(4) : undefined, ev });
+    const fx = Array.isArray(r.fx) && r.fx.length ? r.fx.map(e => [Math.round(e[0] * 20), Math.round(e[1] * 20), Math.round(e[2] * 20), Math.round(e[3] * 20), Math.round(e[4] * 100), Math.round(e[5] * 100), Math.round(e[6] * 100), e[7] | 0, Math.round(e[8] * 1000), Math.round(e[9]), Math.round((e[10] ?? 0.5) * 1000)]) : undefined;
+    out.recs.push({ s: r.s, pen: r.pen ? 1 : 0, cpm: +(+r.cpm).toFixed(4), sd: typeof r.sd === 'number' ? +r.sd.toFixed(4) : undefined, fx, ev });
   }
   const blob = await new Response(new Blob([JSON.stringify(out)]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
   return blob.size <= 250 * 1024 ? blob : null;
@@ -1282,7 +1283,11 @@ async function tlUnpack(blob) {
     }
     if (ev[0][0] !== 'b') throw new Error('bad stroke');
     if (ev[ev.length - 1][0] !== 'e') ev.push(['e', t]);
-    return { s: tlSettingsSafe(r.s, d.paper), pen: !!r.pen, cpm: num(r.cpm, 0.2, 40, 3), sd: num(r.sd, 0, 100, null), ev };
+    // drops and splashes as recorded (absent in older shares: none are made up then)
+    const fx = (Array.isArray(r.fx) ? r.fx.slice(0, 200) : []).filter(e => Array.isArray(e) && e.length >= 10).map(e => [
+      lim(e[0] / 20, k.w), lim(e[1] / 20, k.h), lim(e[2] / 20, k.w), lim(e[3] / 20, k.h), num(e[4], 1, 3000, 50) / 100,
+      num(e[5], 0, 400, 100) / 100, num(e[6], 0, 100, 90) / 100, Math.round(num(e[7], 3, 12, 6)), num(e[8], 0, 300, 50) / 1000, num(e[9], 0, 600000, 0), num(e[10], 0, 1000, 500) / 1000]);
+    return { s: tlSettingsSafe(r.s, d.paper), pen: !!r.pen, cpm: num(r.cpm, 0.2, 40, 3), sd: num(r.sd, 0, 100, null), fx, ev };
   });
   const seal = d.seal && typeof d.seal.chars === 'string' ? { chars: Array.from(d.seal.chars).slice(0, 4).join(''), style: d.seal.style === 'shu' ? 'shu' : 'haku' } : null;
   return { paper: d.paper, seal, recs };
@@ -1363,6 +1368,7 @@ function playTick(now) {
     // sizes follow the paper (mm), so the stroke comes out the same on any screen
     const cfg = strokeCfg(r.pen, r.s, eng, eng.ppm / r.cpm), b0 = ev[0];
     if (r.sd != null) cfg.seed = r.sd; // the same かすれ pattern as when it was written
+    cfg.fxPlay = r.fx; // the same drops and splashes, no new random ones
     play.B = new Brush(eng, cfg, b0[1] * eng.ppm, b0[2] * eng.ppm, T0, b0[4], b0[5]);
     play.ei = 1; play.local = 0;
   }
