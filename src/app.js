@@ -1005,8 +1005,13 @@ function ogCanvas(work) {
   x.save(); x.shadowColor = 'rgba(60,45,25,.28)'; x.shadowBlur = 24; x.shadowOffsetY = 6;
   x.fillStyle = '#fff'; x.fillRect(ox, oy, w, h); x.restore();
   x.imageSmoothingQuality = 'high'; x.drawImage(work, b.x, b.y, b.w, b.h, ox, oy, w, h);
-  x.fillStyle = 'rgba(70,60,45,.75)'; x.font = '800 30px "Noto Serif JP","Hiragino Mincho ProN",serif'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
-  x.fillText('Web書道', W - 34, H - 30);
+  // site logo (the same outlines as the title bar), 28px tall at the bottom right
+  const lp = document.querySelector('.title .logo path'), vb = lp && lp.ownerSVGElement.viewBox.baseVal;
+  if (lp && vb && vb.height) {
+    const k = 28 / vb.height;
+    x.save(); x.translate(W - 34 - vb.width * k, H - 30 - 28); x.scale(k, k);
+    x.fillStyle = 'rgba(70,60,45,.75)'; x.fill(new Path2D(lp.getAttribute('d'))); x.restore();
+  }
   return c;
 }
 const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
@@ -1119,7 +1124,6 @@ async function openShare(fresh) {
   const SHARE_MAX = 1280;
   // nothing here may hang the sheet: the font for the card's label, the WebP encoder and the stroke
   // packing each get a short time limit and a fallback
-  await within(1200, document.fonts.load('800 30px "Noto Serif JP"', 'Web書道'), null);
   const work = workCanvas(Math.min(SHARE_MAX / eng.H, SHARE_MAX / eng.W));
   const og = ogCanvas(work);
   const [ogB, imgB] = await Promise.all([toBlob(og, 'image/jpeg', 0.82), within(6000, shareImageBlob(work), null).then(b => b || toBlob(work, 'image/jpeg', 0.82))]);
