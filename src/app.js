@@ -1342,9 +1342,9 @@ async function playLoad(id) {
     play.total = total - PLAY_GAP; // when the last stroke ends (total already holds the opening wait)
     play.fin = finishedImage();
     setupPaper();
-    if (play.fin) { play.fin.style.opacity = '1'; } // the real work shows until the first round starts
+    // the first round starts on blank paper (the work's page keeps the finished image hidden until then)
     try { parent.postMessage({ shodo: 'ready', dur: playDur(), auto: autoTune(playDur()) }, location.origin); } catch (e) {}
-    setTimeout(playStart, 600);
+    setTimeout(playStart, 250);
   } catch (e) {
     console.warn(e);
     try { parent.postMessage({ shodo: 'fail' }, location.origin); } catch (er) {}

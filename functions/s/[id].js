@@ -66,18 +66,21 @@ a{display:flex;align-items:center;justify-content:center;width:100%;max-width:56
 p{color:var(--label-2);font-size:13px;margin:12px 0 0;width:100%;max-width:560px;line-height:1.5;text-align:center}
 a.try{width:var(--figW,100%)}
 figure{position:relative;margin:0;width:100%;max-width:560px}
-figure img{max-width:none;max-height:none}
+figure img{max-width:none;max-height:none;transition:opacity .4s}
+/* 書いているところ: blank paper until the replay starts, so the finished work doesn't flash up first */
+figure.wait{background:#f6f3ec;box-shadow:0 6px 24px rgba(0,0,0,.18)}figure.wait:not(.sized){aspect-ratio:243/333}figure.wait img{opacity:0}
 figure img{-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
 button.again{position:absolute;right:10px;bottom:10px;z-index:2;width:44px;height:44px;border:0;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(20,18,16,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);cursor:pointer}
 button.again[hidden]{display:none}
 .tune{width:100%;max-width:560px;margin:14px 0 0;padding:12px 14px;border-radius:12px;background:rgba(127,127,127,.12);display:grid;gap:10px;font-size:14px}
 .tune label{display:grid;gap:4px}.tune b{font-weight:400;color:var(--label-2)}.tune input{width:100%}.tune .modes{display:flex;gap:4px;padding:2px;border-radius:9px;background:rgba(127,127,127,.16)}.tune .modes button{flex:1;min-height:32px;border:0;border-radius:7px;background:none;color:inherit;font:inherit}.tune .modes button[aria-checked=true]{background:var(--bg);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}.tune input:disabled{opacity:.4}.tune small{color:var(--label-2);font-size:12px;line-height:1.5}button.again svg{width:20px;height:20px;fill:currentColor}
+p.repl{margin-top:1.6em}
 a.rep{display:inline;background:none;color:var(--label-2);font-weight:400;font-size:13px;min-height:0;margin:0;width:auto;text-decoration:underline}
 </style>
 </head>
 <body>
 <h1><a href="/" class="home">${logoSvg()}</a><small>指先で書く書道</small></h1>
-${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="work" src="${img}" alt="Web書道で書いた作品"><button class="again" id="again" type="button" aria-label="もう一度再生" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1-5.6 3.9l1.6.7A4.3 4.3 0 1 0 8 3.7V6L4.5 3 8 0z"/></svg></button></figure>
+${head.customMetadata && head.customMetadata.tl ? `<figure id="fig" class="wait"><img id="work" src="${img}" alt="Web書道で書いた作品"><button class="again" id="again" type="button" aria-label="もう一度再生" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1-5.6 3.9l1.6.7A4.3 4.3 0 1 0 8 3.7V6L4.5 3 8 0z"/></svg></button></figure>
 <script>
 // 書いているところ: the drawing app in a frame, in replay-only mode, laid over the image. It plays once
 // by itself; ↺ plays it again. The frame never takes touches, so a long press always reaches the real
@@ -132,8 +135,12 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="wor
   }
   addEventListener('message', function (e) {
     if (e.origin !== location.origin || !e.data || !f) return;
-    if (e.data.shodo === 'ready') { f.style.opacity = '1'; if (tune && tune.gotReady) tune.gotReady(e.data); }
-    if (e.data.shodo === 'fail') { f.remove(); f = null; }
+    if (e.data.shodo === 'ready') {
+      if (tune && tune.gotReady) tune.gotReady(e.data);
+      if (late) { btn.hidden = false; return; } // the work is already showing: leave it, ↺ plays it
+      clearTimeout(wait); f.style.opacity = '1'; reveal(); // the real image goes under the frame (long press saves it)
+    }
+    if (e.data.shodo === 'fail') { f.remove(); f = null; showWork(); }
     // finished: the frame now shows the real image, so hand over to the real one underneath
     if (e.data.shodo === 'done') { f.style.transition = 'none'; f.style.opacity = '0'; btn.hidden = false; }
   });
@@ -142,12 +149,17 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig"><img id="wor
     btn.hidden = true; f.style.opacity = '1';
     f.contentWindow.postMessage({ shodo: 'again' }, location.origin);
   });
-  function ready() { if (img.naturalWidth > 0) go(); } // no image, no replay
-  if (img.complete) ready(); else img.addEventListener('load', ready);
+  // if the replay can't start soon, show the finished work instead
+  var late = false, wait = setTimeout(showWork, 4000);
+  function reveal() { fig.classList.remove('wait'); }
+  function showWork() { clearTimeout(wait); if (fig.classList.contains('wait')) { late = true; reveal(); } }
+  function ready() { fig.classList.add('sized'); if (img.naturalWidth > 0) go(); else showWork(); } // no image, no replay
+  if (img.complete) ready(); else { img.addEventListener('load', ready); img.addEventListener('error', showWork); }
 })();
 </script>` : `<figure id="fig"><img id="work" src="${img}" alt="Web書道で書いた作品"></figure>`}
 <a class="try" href="/">自分も書いてみる</a>
-<p>この作品は${untilJa}ごろまで表示されます<br><a class="rep" href="/report.html?id=${id}">この作品を報告する</a></p>
+<p>この作品は${untilJa}ごろまで表示されます</p>
+<p class="repl"><a class="rep" href="/report.html?id=${id}">この作品を報告する</a></p>
 <script>
 // the sheet is as wide as the work's shape allows; the button below takes the same width
 (function () {
