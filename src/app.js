@@ -1261,7 +1261,7 @@ async function tlUnpack(blob) {
 }
 
 var play = { on: false, recs: [], i: 0, B: null, local: 0, ei: 0, wait: 0, speed: 1, last: 0, seal: null, fin: null };
-const PLAY_GAP = 0.45, PLAY_TAIL = 0.25, PLAY_FADE = 0.4, PLAY_SETTLE = 1.1;
+const PLAY_GAP = 0.45, PLAY_FADE = 0.4, PLAY_SETTLE = 0.8;
 // Plays by itself once, then stays on the finished work; the ↺ button plays it again. The simulation
 // never comes out exactly as the original (the ink runs a little differently each time), so as the
 // last stroke settles the picture dissolves slowly into the real finished image.
@@ -1276,6 +1276,7 @@ async function playLoad(id) {
     // sped up when longer), then about 1 s of the finished work
     const total = d.recs.reduce((a, r) => a + (r.ev[r.ev.length - 1][1] || 0) / 1000 + PLAY_GAP, 0) + 0.3;
     play.speed = Math.max(1, total / 5);
+    play.total = total - PLAY_GAP; // when the last stroke ends (total already holds the opening wait)
     play.fin = finishedImage();
     setupPaper();
     if (play.fin) { play.fin.style.opacity = '1'; } // the real work shows until the first round starts
@@ -1299,18 +1300,25 @@ if (PLAY_ID) addEventListener('message', (e) => { if (e.origin === location.orig
 function fade(to, sec) { const f = play.fin; if (!f) return Promise.resolve(); f.style.transition = `opacity ${sec}s ease-in-out`; f.style.opacity = String(to); return new Promise(r => setTimeout(r, sec * 1000)); }
 async function playStart() {
   setupPaper(); eng.wipe(); eng.setSeal(null);
-  Object.assign(play, { on: true, i: 0, B: null, local: 0, ei: 0, wait: 0.3, last: performance.now() });
+  Object.assign(play, { on: true, i: 0, B: null, local: 0, ei: 0, wait: 0.3, last: performance.now(), el: 0, fading: false });
   await fade(0, PLAY_FADE);
   kick();
 }
+// the dissolve into the real image starts while the last stroke is still being written (PLAY_LEAD
+// before the end), so there's no pause in which the replay's small differences can be noticed
+const PLAY_LEAD = 0.4;
+function playFadeIn() {
+  if (play.fading) return play.fading;
+  return (play.fading = fade(1, PLAY_SETTLE)); // the real image already carries the seal
+}
 async function playDone() {
-  await new Promise(r => setTimeout(r, PLAY_TAIL * 1000));
-  if (play.seal) { try { await sealFontReady(); eng.setSeal(sealMask(eng.W, eng.H, eng.kind)); needDraw = true; kick(); } catch (e) {} }
-  await fade(1, PLAY_SETTLE); // a slow dissolve reads as the ink settling, not as a cut
+  await playFadeIn();
   try { parent.postMessage({ shodo: 'done' }, location.origin); } catch (e) {}
 }
 function playTick(now) {
   const dt = Math.min(0.1, (now - play.last) / 1000) * play.speed; play.last = now;
+  play.el += dt;
+  if (!play.fading && play.total - play.el <= PLAY_LEAD * play.speed) playFadeIn();
   if (play.wait > 0) { play.wait -= dt; return; }
   const r = play.recs[play.i];
   if (!r) { play.on = false; playDone(); return; }
