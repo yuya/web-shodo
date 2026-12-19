@@ -32,7 +32,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
       : ['お問い合わせがありました', ''];
     lines.push('', text || '（本文なし）', '', `返信先：${String(b.reply || '').slice(0, 200) || 'なし'}`, '', `管理画面：${origin}/admin.html`);
     const p = env.NOTIFY.send({
-      to: env.REPORT_TO, from: env.REPORT_FROM || 'noreply@yuya.im',
+      to: env.REPORT_TO, from: env.REPORT_FROM || 'noreply@notify.yuya.im',
       subject: kind === 'report' ? `[Web書道] 作品の報告：${rl[reason] || reason}` : '[Web書道] お問い合わせ',
       text: lines.join('\n'),
     }).catch((e) => console.warn('notify failed', e && e.message));

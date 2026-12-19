@@ -100,6 +100,6 @@ UI は Noto Serif JP（SIL OFL 1.1）を jsDelivr の @fontsource から読み�
 
 報告・お問い合わせが届くと、Cloudflare Email Service（binding `NOTIFY`）で `REPORT_TO` 宛てにメールを送ります。
 
-1. ダッシュボードで yuya.im を Email Service（Email Sending）に追加し、送信元 `noreply@yuya.im`（`REPORT_FROM`）を使えるようにする
+1. ダッシュボードの Email Sending で yuya.im のサブドメイン `notify` を追加（送信元 `noreply@notify.yuya.im` = `REPORT_FROM`。本体 yuya.im のメール設定には触れない）
 2. 受け取るアドレスを「宛先アドレス」として認証する（Workers 無料プランは認証済みの宛先にしか送れません）
 3. Worker の Variables and Secrets に `REPORT_TO`（受け取るアドレス）を Secret で追加
