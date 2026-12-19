@@ -43,9 +43,12 @@ function brushAt(i) {
 const WORDS = ['迎春', '希望', '初日の出', '夢', '挑戦', '笑門来福', '飛躍', '謹賀新年'];
 const GFONTS = {
   kaisho: { label: '楷書', family: 'Yuji Syuku', pkg: 'yuji-syuku@5.3.2' },
+  potta: { label: 'Potta One', family: 'Potta One', pkg: 'potta-one@5.3.1' },
   // licensed for images only: outlines come from our own server (/api/glyph, one PNG per character), the font file never ships
   tamanegi: { label: '玉ねぎ激', server: 'tamanegi-geki' },
   ounen: { label: '桜鯰', server: 'ounen' },
+  shiranui: { label: '不知火', server: 'shiranui' },
+  fuwafude: { label: 'ふわふで', server: 'fuwafude' },
 };
 let serverFonts = new Set();
 const fontReady = (key) => !!GFONTS[key] && (!GFONTS[key].server || serverFonts.has(GFONTS[key].server));
@@ -455,7 +458,7 @@ async function paintFontList() {
     let sample;
     if (f.server) {
       const gl = await serverGlyphs(f.server, chars, 128);
-      sample = `<span class="fs fimg" aria-hidden="true">` + chars.map((c) => gl[c] ? `<img src="${gl[c].src}" alt="">` : '').join('') + '</span>';
+      sample = `<span class="fs fimg" aria-hidden="true">` + chars.map((c) => gl[c] ? `<img src="${gl[c].src}" alt="">` : `<span class="miss" style="font-family:'${GFONTS.kaisho.family}',serif">${esc(c)}</span>`).join('') + '</span>';
     } else {
       ensureFont(key);
       sample = `<span class="fs" style="font-family:'${f.family}',serif" aria-hidden="true">${esc(chars.join(''))}</span>`;
@@ -1186,7 +1189,8 @@ $('shareCopy').addEventListener('click', async () => {
 });
 $('shareBtn').addEventListener('click', openShare);
 if (OWN_SITE && location.protocol !== 'file:' && !PLAY_ID) {
-  fetch('api/health').then(r => r.ok ? r.json() : null).then(j => {
+  // keyed by the server fonts this build knows, so a release that adds one asks again at once
+  fetch('api/health?f=' + Object.values(GFONTS).filter(f => f.server).map(f => f.server).join(',')).then(r => r.ok ? r.json() : null).then(j => {
     if (!j) return;
     if (j.ok === true) $('shareBtn').hidden = false;
     serverFonts = new Set(Array.isArray(j.fonts) ? j.fonts : []);

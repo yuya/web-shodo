@@ -6,5 +6,5 @@ export const onRequestGet = async ({ env }) =>
   Response.json(
     { ok: Boolean(env.SHODO), fonts: await availableFonts(env) },
     // the browser keeps this for a day: repeat visits don't run the Worker (a new font shows up within a day)
-    { headers: { 'cache-control': 'public, max-age=86400' } },
+    { headers: { 'cache-control': 'public, max-age=3600' } },
   );

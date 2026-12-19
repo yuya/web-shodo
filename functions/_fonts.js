@@ -5,6 +5,8 @@
 // Upload once (.ttf or .otf, both work):
 //   npx wrangler r2 object put web-shodo/fonts/tamanegi-geki.ttf --file 玉ねぎ楷書激.ttf --remote
 //   npx wrangler r2 object put web-shodo/fonts/ounen.ttf         --file 桜鯰フォント.ttf --remote
+//   npx wrangler r2 object put web-shodo/fonts/shiranui.otf      --file Shiranui-EB.otf --remote
+//   npx wrangler r2 object put web-shodo/fonts/fuwafude.ttf      --file FuwaFude.ttf --remote
 import opentype from 'opentype.js';
 import { isTrueType, openTrueType } from './_ttf.js';
 
@@ -25,6 +27,8 @@ export const SERVER_FONTS = {
   // the short name, or the file's own name as it comes from the distributor
   'tamanegi-geki': { keys: ['fonts/tamanegi-geki'], label: '玉ねぎ激' },
   'ounen': { keys: ['fonts/ounen', 'fonts/Ounen-mouhitsu'], label: '桜鯰' },
+  'shiranui': { keys: ['fonts/shiranui', 'fonts/Shiranui-EB'], label: '不知火' },
+  'fuwafude': { keys: ['fonts/fuwafude', 'fonts/FuwaFude'], label: 'ふわふで' },
 };
 
 const parsed = new Map(); // isolate-level cache: id -> Promise<Font|null>
