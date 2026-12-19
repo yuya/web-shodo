@@ -1010,11 +1010,11 @@ function ogCanvas(work) {
   x.fillStyle = '#fff'; x.fillRect(ox, oy, w, h); x.restore();
   x.imageSmoothingQuality = 'high'; x.drawImage(work, b.x, b.y, b.w, b.h, ox, oy, w, h);
   // site logo (the same outlines as the title bar), 28px tall at the bottom right
-  const lp = document.querySelector('.title .logo path'), vb = lp && lp.ownerSVGElement.viewBox.baseVal;
+  const lps = document.querySelectorAll('.title .logo path'), lp = lps[0], vb = lp && lp.ownerSVGElement.viewBox.baseVal;
   if (lp && vb && vb.height) {
     const k = 28 / vb.height;
     x.save(); x.translate(W - 34 - vb.width * k, H - 30 - 28); x.scale(k, k);
-    x.fillStyle = 'rgba(70,60,45,.75)'; x.fill(new Path2D(lp.getAttribute('d'))); x.restore();
+    x.fillStyle = 'rgba(70,60,45,.75)'; lps.forEach((q) => x.fill(new Path2D(q.getAttribute('d')))); x.restore();
   }
   return c;
 }

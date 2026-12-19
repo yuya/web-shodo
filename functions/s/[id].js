@@ -60,7 +60,10 @@ export async function onRequestGet({ params, env, request }) {
 body{margin:0;min-height:100dvh;background:var(--bg);color:var(--label);display:flex;flex-direction:column;align-items:center;padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
 h1{font-weight:700;font-size:22px;margin:4px auto 16px;white-space:nowrap;display:flex;flex-direction:column;align-items:center}
 h1 small{display:block;margin-top:3px;font-weight:400;font-size:12px;line-height:1.3;color:var(--label-2)}
-h1 a.home{display:inline-block;width:auto;min-height:0;margin:0;padding:0;border-radius:0;background:none;color:inherit;text-decoration:none}h1 .logo{display:block;height:22px;width:auto}
+h1 a.home{display:inline-block;width:auto;min-height:0;margin:0;padding:0;border-radius:0;background:none;color:inherit;text-decoration:none}h1 .logo{display:block;height:22px;width:auto;transform-origin:30% 60%;transition:transform .28s cubic-bezier(.3,1.6,.5,1)}
+h1 .logo .kj{transition:fill .25s}
+@media (hover:hover){h1 a.home:hover .logo .kj{fill:var(--accent)}}
+h1 a.home:active .logo{transform:scale(.96);transition-duration:.06s}
 img{display:block;width:100%;max-width:560px;height:auto;max-height:72dvh;object-fit:contain;box-shadow:0 6px 24px rgba(0,0,0,.18);background:#f6f3ec}
 a{display:flex;align-items:center;justify-content:center;width:100%;max-width:560px;min-height:50px;margin-top:20px;border-radius:14px;background:var(--accent);color:#fff;font-weight:700;font-size:17px;text-decoration:none}
 p{color:var(--label-2);font-size:13px;margin:12px 0 0;width:100%;max-width:560px;line-height:1.5;text-align:center}
