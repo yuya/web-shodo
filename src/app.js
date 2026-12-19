@@ -43,6 +43,7 @@ function brushAt(i) {
 const WORDS = ['道', '花', '木', '光', '空', '朝日', '自由', '夢中', '情熱', '解放'];
 const GFONTS = {
   kaisho: { label: '楷書', family: 'Yuji Syuku', pkg: 'yuji-syuku@5.3.2' },
+  mincho: { label: '明朝', family: 'Noto Serif JP', pkg: 'noto-serif-jp@5.3.2', w: 900 }, // Black, the heaviest cut
   // licensed for images only: outlines come from our own server (/api/glyph, one PNG per character), the font file never ships
   tamanegi: { label: '玉ねぎ激', server: 'tamanegi-geki' },
   ounen: { label: '桜鯰', server: 'ounen' },
@@ -231,7 +232,7 @@ function ensureFont(key) {
   if (f.server) return f;
   if (!fontCss[key]) fontCss[key] = new Promise((res) => {
     const l = document.createElement('link'); l.rel = 'stylesheet';
-    l.href = `https://cdn.jsdelivr.net/npm/@fontsource/${f.pkg}/400.css`;
+    l.href = `https://cdn.jsdelivr.net/npm/@fontsource/${f.pkg}/${f.w || 400}.css`;
     l.onload = l.onerror = () => res();
     document.head.appendChild(l);
     setTimeout(res, 5000);
@@ -343,7 +344,7 @@ async function drawGuide() {
       if (f.server) sg = await serverGlyphs(f.server, text.concat(name), Math.min(512, Math.max(eng.GW, eng.GH) * 0.8 / Math.max(1, Math.ceil(Math.sqrt(text.length)))));
       const fam0 = f.server ? fb.family : f.family;
       await fontCss[f.server ? 'kaisho' : fkey];
-      await Promise.race([document.fonts.load(`400 64px "${fam0}"`, text.concat(name).join('') || '永'), new Promise(r => setTimeout(r, 4000))]);
+      await Promise.race([document.fonts.load(`${f.server ? 400 : f.w || 400} 64px "${fam0}"`, text.concat(name).join('') || '永'), new Promise(r => setTimeout(r, 4000))]);
     } catch (e) { /* fallback face */ }
   }
   await sealFontReady();
@@ -354,7 +355,7 @@ async function drawGuide() {
   const x = cv.getContext('2d');
   x.fillStyle = '#000'; x.fillRect(0, 0, GW, GH);
   x.globalCompositeOperation = 'lighter';
-  const fam = `"${f.server ? fb.family : f.family}","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif`;
+  const fam = `"${f.server ? fb.family : f.family}","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif`, gw = f.server ? 400 : f.w || 400;
   const top = k.h * 0.075, bot = k.h * 0.925, hasName = name.length > 0;
   const left = k.w * (hasName ? 0.25 : 0.08), right = k.w * 0.93;
   const n = text.length;
@@ -386,7 +387,7 @@ async function drawGuide() {
       x.drawImage(redGlyph(sv), -sv.naturalWidth * k2 / 2, -sv.naturalHeight * k2 / 2, sv.naturalWidth * k2, sv.naturalHeight * k2);
       x.restore(); return;
     }
-    x.font = `400 ${size * sc}px ${fam}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+    x.font = `${gw} ${size * sc}px ${fam}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
     // centre the actual ink box of the glyph (font em-boxes sit low in the Yuji faces)
     const m = x.measureText(ch), a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent;
     const oy = (isFinite(a) && isFinite(d) && a + d > 0) ? (a - d) / 2 : size * sc * 0.35;
@@ -462,7 +463,7 @@ async function paintFontList() {
       sample = `<span class="fs fimg" aria-hidden="true">` + chars.map((c) => gl[c] ? `<img src="${gl[c].src}" alt="">` : `<span class="miss" style="font-family:'${GFONTS.kaisho.family}',serif">${esc(c)}</span>`).join('') + '</span>';
     } else {
       ensureFont(key);
-      sample = `<span class="fs" style="font-family:'${f.family}',serif" aria-hidden="true">${esc(chars.join(''))}</span>`;
+      sample = `<span class="fs" style="font-family:'${f.family}',serif;font-weight:${f.w || 400}" aria-hidden="true">${esc(chars.join(''))}</span>`;
     }
     return `<button role="radio" aria-checked="${S.guide.font === key || (!fontReady(S.guide.font) && key === 'kaisho')}" data-v="${key}"><span class="fl">${f.label}</span>${sample}</button>`;
   }));
