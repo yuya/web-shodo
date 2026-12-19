@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Web書道 — 指で書ける書き初め</title>
 <meta name="description" content="指やペンで、本物の墨のようににじむ書き初めが書けます。一画ずつ取り消し、お手本をなぞって練習、落款の印、書き順の動画まで。登録不要・無料。">
 <link rel="canonical" href="https://web-shodo.yuya.im/">
@@ -54,14 +54,14 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 <body>
 <style>
 .app{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
-.nav{position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:4px max(10px,env(safe-area-inset-right)) 2px max(18px,env(safe-area-inset-left))}
+.nav{position:relative;z-index:3;touch-action:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:4px max(10px,env(safe-area-inset-right)) 2px max(18px,env(safe-area-inset-left))}
 .nav.al{width:var(--dockW);max-width:100%;margin:0 auto;box-sizing:border-box;padding-left:8px;padding-right:0}
 .title{margin:0;font:700 22px/1.1 var(--font);letter-spacing:.02em;white-space:nowrap}
-.title .logo{display:block;height:22px;width:auto;margin:0 0 3px}
-/* logo: 書道 takes the seal's vermilion under the pointer; pressing sinks it a little, like a stamp */
+.title .logo{display:block;height:22px;width:auto;margin:0 0 6px}
+/* logo: turns the seal's vermilion under the pointer; pressing sinks it a little, like a stamp */
 .logo{transform-origin:30% 60%;transition:transform .28s cubic-bezier(.3,1.6,.5,1)}
-.logo .kj{transition:fill .25s}
-@media (hover:hover){.title:hover .logo .kj{fill:var(--accent)}}
+.logo path{transition:fill .25s}
+@media (hover:hover){.title:hover .logo path{fill:var(--accent)}}
 .title:active .logo{transform:scale(.96);transition-duration:.06s}
 .title small{display:block;font:400 12px/1.3 var(--font);color:var(--label-2);letter-spacing:0}
 .capsule{display:flex;align-items:center;gap:0;border-radius:999px;padding:2px}
@@ -179,6 +179,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .mi svg{width:21px;height:21px}
 .mi.danger{color:var(--red)}
 .msep{height:.5px;background:var(--sep);margin:4px 10px}
+.mi.main{font-weight:700}.mi.main+.mi{margin-top:9px;position:relative}.mi.main+.mi::before{content:'';position:absolute;left:0;right:0;top:-5px;height:.5px;background:var(--sep)}
 .sheet{position:fixed;z-index:25;left:0;right:0;bottom:0;margin:0 auto;width:min(100%,560px);max-height:min(88dvh,820px);display:flex;flex-direction:column;background:var(--sheet);border-radius:22px 22px 0 0;box-shadow:0 -8px 40px rgba(0,0,0,.18);transform:translateY(105%);transition:transform .38s var(--ease);padding-bottom:env(safe-area-inset-bottom);visibility:hidden}
 .sheet.on{transform:none;visibility:visible}
 .grab{width:36px;height:5px;border-radius:3px;background:var(--label-3);margin:7px auto 0;flex:none}
@@ -235,6 +236,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .seg.papers .pn{font:700 15px/1 var(--font)}
 .seg.papers .pd{font:400 11px/1 var(--font);color:var(--label-2);font-variant-numeric:tabular-nums}
 .seg.sm button{min-height:32px;font-size:15px}
+#gWrap{flex:0 1 270px}#gWrap button{padding:0 4px}
 /* slider rows stack: label, then a full-width track, then the end captions under each end.
    Every track lines up whatever the label or caption length (also after translation). */
 .r:has(>.sl){flex-wrap:wrap;gap:0;padding:10px 16px 8px}
@@ -281,7 +283,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 </style>
 <div class="scrim" id="scrim" hidden></div>
 <div class="menu glass" id="menu" role="menu" aria-label="その他" hidden>
-  <button class="mi" role="menuitem" id="miSave">画像を保存<svg class="i" viewBox="0 0 24 24"><path d="M12 3.5v11M8 10.5l4 4 4-4"/><path d="M4.5 15v3.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V15"/></svg></button>
+  <button class="mi main" role="menuitem" id="miSave">画像を保存<svg class="i" viewBox="0 0 24 24"><path d="M12 3.5v11M8 10.5l4 4 4-4"/><path d="M4.5 15v3.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V15"/></svg></button>
   <button class="mi" role="menuitem" id="miShares">共有したリンク<svg class="i" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
   <button class="mi" role="menuitem" id="miHelp">書き方のコツ<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2-2.4 3.6"/><circle cx="12" cy="17" r=".9" fill="currentColor"/></svg></button>
   <button class="mi" role="menuitem" id="miAbout">このサイトについて<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".9" fill="currentColor"/></svg></button>
@@ -448,7 +450,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <div class="grp"><div class="txt">
       <p>運営：yuya（<a href="https://web-shodo.yuya.im/" target="_blank" rel="noopener">web-shodo.yuya.im</a>）</p>
       <p>ご意見・不具合・削除のご依頼は<a href="report.html" target="_blank" rel="noopener">お問い合わせフォーム</a>からどうぞ。</p>
-      <p>書体：楷書は Yuji Syuku、Potta One（いずれも SIL Open Font License）。玉ねぎ激・桜鯰・不知火（すずみばと書林）・ふわふで（ふわふわフォント）は各作者の利用規約の範囲で、文字の画像としてのみ使っています。</p>
+      <p>書体：楷書は Yuji Syuku（SIL Open Font License）。玉ねぎ激・桜鯰・不知火（すずみばと書林）は各作者の利用規約の範囲で、文字の画像としてのみ使っています。</p>
       <p>画面の文字：Noto Serif JP ほか、設定で選べる Zen Old Mincho・しっぽり明朝・解星・BIZ UDP明朝・さわらび明朝・ひな明朝・Zen Antique・しっぽりアンチックの各書体（いずれも Google Fonts／SIL Open Font License 1.1）。</p>
     </div></div>
     <p class="gh">免責</p>

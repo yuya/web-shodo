@@ -43,12 +43,10 @@ function brushAt(i) {
 const WORDS = ['迎春', '希望', '初日の出', '夢', '挑戦', '笑門来福', '飛躍', '謹賀新年'];
 const GFONTS = {
   kaisho: { label: '楷書', family: 'Yuji Syuku', pkg: 'yuji-syuku@5.3.2' },
-  potta: { label: 'Potta One', family: 'Potta One', pkg: 'potta-one@5.3.1' },
   // licensed for images only: outlines come from our own server (/api/glyph, one PNG per character), the font file never ships
   tamanegi: { label: '玉ねぎ激', server: 'tamanegi-geki' },
   ounen: { label: '桜鯰', server: 'ounen' },
   shiranui: { label: '不知火', server: 'shiranui' },
-  fuwafude: { label: 'ふわふで', server: 'fuwafude' },
 };
 let serverFonts = new Set();
 const fontReady = (key) => !!GFONTS[key] && (!GFONTS[key].server || serverFonts.has(GFONTS[key].server));
