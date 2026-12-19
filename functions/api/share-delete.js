@@ -1,5 +1,5 @@
 // POST /api/share/delete  { id, key }        — the sharer deletes their own work (key from /api/share)
-// POST /api/share/delete  { id }  + Authorization: Bearer <ADMIN_TOKEN>  — the operator takes a work down
+// POST /api/share/delete  { id }  (signed in through Cloudflare Access) — the operator takes a work down
 import { isAdmin, json, sha256hex, sameOrigin } from '../_admin.js';
 import { findShare } from '../_store.js';
 

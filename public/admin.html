@@ -33,13 +33,12 @@ p.note{font-size:13px;color:var(--label-2);margin:10px 4px;line-height:1.5}
 <main>
 <h1>フォントのアップロード</h1>
 <div class="card">
-  <div class="row"><label for="tok">管理用トークン（Access でログイン中なら空欄で可）</label><input id="tok" type="password" autocomplete="current-password" placeholder="ADMIN_TOKEN"></div>
   <div class="row"><label for="fid">書体</label><select id="fid"><option value="tamanegi-geki">玉ねぎ激</option><option value="ounen">桜鯰</option></select></div>
   <div class="row"><label for="file">フォントファイル（.ttf / .otf）</label><input id="file" type="file" accept=".ttf,.otf,font/ttf,font/otf"></div>
 </div>
 <button id="go" disabled>アップロード</button>
 <p id="out"></p>
-<p class="note">Cloudflare Access でログインしていればトークンは不要です。入れた場合は、この端末にだけ保存されます。ファイルは R2 に置かれ、ブラウザには配信されません（書く文字の形だけを返します）。</p>
+<p class="note">ファイルは R2 に置かれ、ブラウザには配信されません（書く文字の形だけを返します）。</p>
 <h1 style="margin-top:36px">報告・お問い合わせ</h1>
 <button id="load" style="margin-top:0">読み込む</button>
 <div id="reps"></div>
@@ -50,11 +49,11 @@ p.note{font-size:13px;color:var(--label-2);margin:10px 4px;line-height:1.5}
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-// signed in through Cloudflare Access, the browser's Access cookie is enough; the token is only a fallback
-const auth = () => { const t = $('tok').value.trim(); return t ? { authorization: 'Bearer ' + t } : {}; };
-try { $('tok').value = localStorage.getItem('shodo.admin') || ''; } catch (e) {}
+// this page sits behind Cloudflare Access: the browser's Access cookie is what lets the requests through
+const auth = () => ({});
+try { localStorage.removeItem('shodo.admin'); } catch (e) {} // the old token, no longer used
 const ready = () => { $('go').disabled = !$('file').files.length; };
-['tok', 'file'].forEach(id => $(id).addEventListener('input', ready)); $('file').addEventListener('change', ready); ready();
+$('file').addEventListener('input', ready); $('file').addEventListener('change', ready); ready();
 $('go').addEventListener('click', async () => {
   const f = $('file').files[0]; if (!f) return;
   const out = $('out'); $('go').disabled = true;
@@ -63,26 +62,25 @@ $('go').addEventListener('click', async () => {
     const buf = await f.arrayBuffer(); // read it here first: a file that is only in iCloud shows up as 0 bytes
     if (!buf.byteLength) { out.textContent = 'ファイルが空です。「ファイル」アプリで一度ダウンロードしてから選び直してください。'; return; }
     out.textContent = `送信中… ${(buf.byteLength / 1048576).toFixed(1)} MB`;
-    const tok = $('tok').value.trim(); try { localStorage.setItem('shodo.admin', tok); } catch (e) {}
     const r = await fetch('api/admin/font?id=' + encodeURIComponent($('fid').value), { method: 'POST', headers: Object.assign({ 'content-type': 'application/octet-stream' }, auth()), body: buf });
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.ok) {
       const g = await fetch('api/glyph?f=' + encodeURIComponent(j.id) + '&s=128&c=' + encodeURIComponent('永春夢'[Date.now() % 3])).catch(() => null);
       let why = ''; if (g && !g.ok) { const e = await g.json().catch(() => ({})); why = e.reason || e.error || g.status; }
       out.textContent = `アップロードしました：${j.key}（${(j.bytes / 1048576).toFixed(1)} MB）\n` + (g && g.ok ? '文字の形も取り出せました。お手本の書体に出ます。' : `ただし文字の形を取り出せませんでした：${why || '通信エラー'}`);
-    } else out.textContent = { unauthorized: '権限がありません（Cloudflare Access でログインし直すか、トークンを確認してください）。', admin_disabled: 'アップロードは無効です（ADMIN_TOKEN が未設定）。', not_a_font: 'フォントファイルではないようです。', empty_file: 'ファイルが空でした。', too_large: '大きすぎます（40MBまで）。' }[j.error] || `失敗しました：${j.error || r.status}`;
+    } else out.textContent = { unauthorized: '権限がありません。ページを再読み込みして、Cloudflare でログインし直してください。', admin_disabled: 'アップロードは無効です。', not_a_font: 'フォントファイルではないようです。', empty_file: 'ファイルが空でした。', too_large: '大きすぎます（40MBまで）。' }[j.error] || `失敗しました：${j.error || r.status}`;
   } catch (e) { out.textContent = '通信に失敗しました。'; }
   finally { ready(); }
 });
 
-// ---- reports & takedown (same token) ----
+// ---- reports & takedown ----
 const REASON = { personal: '個人情報', rights: '権利侵害', abuse: '誹謗中傷・差別', sexual: 'わいせつ・暴力', other: 'その他' };
 const esc = (t) => String(t || '').replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
 async function loadReports() {
   const box = $('reps'); box.innerHTML = '<p class="note">読み込み中…</p>';
   const r = await fetch('api/admin/reports', { headers: auth() }).catch(() => null);
   const j = r ? await r.json().catch(() => ({})) : {};
-  if (!r || !r.ok) { box.innerHTML = `<p class="note">${r && r.status === 401 ? '権限がありません（Cloudflare Access でログインし直すか、トークンを確認してください）。' : '読み込めませんでした。'}</p>`; return; }
+  if (!r || !r.ok) { box.innerHTML = `<p class="note">${r && r.status === 401 ? '権限がありません。ページを再読み込みして、Cloudflare でログインし直してください。' : '読み込めませんでした。'}</p>`; return; }
   if (!j.items.length) { box.innerHTML = '<p class="note">新しいものはありません。</p>'; return; }
   box.innerHTML = j.items.map((it) => `<div class="card" style="margin:12px 0"><div class="row">
     <div style="font-size:13px;color:var(--label-2)">${esc(new Date(it.at).toLocaleString('ja-JP'))} ・ ${it.kind === 'report' ? '作品の報告：' + esc(REASON[it.reason] || it.reason) : 'お問い合わせ'}</div>
@@ -96,7 +94,7 @@ $('load').addEventListener('click', loadReports);
 async function takedown(id) {
   const r = await fetch('api/share/delete', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, auth()), body: JSON.stringify({ id }) }).catch(() => null);
   const j = r ? await r.json().catch(() => ({})) : {};
-  return r && r.ok ? (j.gone ? 'すでに削除済みか、期限切れでした。' : '削除しました。') : j.error === 'wrong_key' ? '権限がありません（Cloudflare Access でログインし直すか、トークンを確認してください）。' : '削除できませんでした。';
+  return r && r.ok ? (j.gone ? 'すでに削除済みか、期限切れでした。' : '削除しました。') : j.error === 'wrong_key' ? '権限がありません。ページを再読み込みして、Cloudflare でログインし直してください。' : '削除できませんでした。';
 }
 $('reps').addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return;

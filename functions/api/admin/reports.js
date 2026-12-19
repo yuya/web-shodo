@@ -3,7 +3,7 @@
 import { isAdmin, json } from '../../_admin.js';
 
 export async function onRequestGet({ request, env }) {
-  if (!(await isAdmin(request, env))) return json({ error: env.ADMIN_TOKEN ? 'unauthorized' : 'admin_disabled' }, 401);
+  if (!(await isAdmin(request, env))) return json({ error: 'unauthorized' }, 401);
   const list = await env.SHODO.list({ prefix: 'reports/', limit: 100 });
   const keys = list.objects.map((o) => o.key).sort().reverse().slice(0, 50);
   const items = await Promise.all(keys.map(async (key) => {

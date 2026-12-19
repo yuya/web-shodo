@@ -1,6 +1,5 @@
-// POST /api/admin/font?id=<font id>   (body: the font file itself; signed in through Cloudflare Access, or header Authorization: Bearer <ADMIN_TOKEN>)
+// POST /api/admin/font?id=<font id>   (body: the font file itself; signed in through Cloudflare Access)
 // Puts a brush font into R2 from a phone, where the dashboard's own uploader can send an empty file.
-// Set ADMIN_TOKEN as a secret on the Worker (Settings → Variables and Secrets) to turn this on.
 import { SERVER_FONTS, forget } from '../../_fonts.js';
 import { isAdmin, json } from '../../_admin.js';
 

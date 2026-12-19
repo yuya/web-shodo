@@ -1,20 +1,8 @@
-// Shared helpers for the admin endpoints (ADMIN_TOKEN is a Worker secret).
-export async function sameToken(a, b) {
-  // compare digests so the time taken doesn't reveal how much of the token matched
-  const enc = new TextEncoder();
-  const [x, y] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
-  const u = new Uint8Array(x), v = new Uint8Array(y);
-  let d = 0; for (let i = 0; i < u.length; i++) d |= u[i] ^ v[i];
-  return d === 0;
-}
-// Admin = signed in through Cloudflare Access (its signed token, checked here too, so the Worker doesn't
-// rely on Access being configured right), or the ADMIN_TOKEN secret as a fallback.
+// Shared helpers for the admin endpoints.
+// Admin = signed in through Cloudflare Access. Access guards /admin and /api/admin/*, and the Worker checks
+// the signed Access token itself too, so a mistake in the Access settings doesn't open the admin API.
 export async function isAdmin(request, env) {
-  if (await viaAccess(request, env)) return true;
-  if (!env.ADMIN_TOKEN) return false;
-  const auth = request.headers.get('authorization') || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-  return !!token && sameToken(token, env.ADMIN_TOKEN);
+  return viaAccess(request, env);
 }
 
 /* Cloudflare Access: Access adds a signed JWT to the requests it lets through (header

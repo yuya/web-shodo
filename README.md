@@ -54,8 +54,8 @@ npm run dev      # http://localhost:8787 （R2 はローカルで模擬されま
    npx wrangler r2 object put web-shodo/fonts/Ounen-mouhitsu.otf --file Ounen-mouhitsu.otf --remote
    ```
    ブラウザにはフォントファイルを送らず、書く文字の輪郭だけを返します。置いたフォントだけが書体の一覧に出ます。
-   スマホからは `/admin.html` でもアップロードできます（Worker の Settings → Variables and Secrets に
-   Secret `ADMIN_TOKEN` を設定し、同じ値をページに入力）。ダッシュボードの R2 画面から iPhone で上げると 0 バイトになることがあるため。
+   スマホからは `/admin` でもアップロードできます（管理画面は Cloudflare Access で守り、
+   `wrangler.toml` の `ACCESS_TEAM` に Access のチームドメインを書く。Worker 側でも Access のログインを確かめます）。ダッシュボードの R2 画面から iPhone で上げると 0 バイトになることがあるため。
 4. 独自ドメインを使うなら、`wrangler.toml` の `PUBLIC_ORIGIN`（例 `https://shodo.example.com`）を設定
 
 `/api/health` が `{"ok":true}` を返すと、ページ右上に共有ボタンが出ます。
