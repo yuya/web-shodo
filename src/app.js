@@ -771,24 +771,27 @@ document.querySelectorAll('.sheet').forEach(sh => {
 });
 
 /* ---------- controls inside sheets ---------- */
+// each control's repaint, by the sheet it sits in (for 初期設定に戻す)
+var PAINTS = {};
+const keepPaint = (el, paint) => { const sh = el.closest('section'); if (sh) (PAINTS[sh.id] = PAINTS[sh.id] || []).push(paint); return paint; };
 function segment(id, items, get, set) {
   const el = $(id);
   const paint = () => { el.innerHTML = items.map(([v, l]) => `<button role="radio" aria-checked="${get() === v}" data-v="${v}">${l}</button>`).join(''); };
   el.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; set(b.dataset.v); paint(); });
   paint();
-  return paint;
+  return keepPaint(el, paint);
 }
 function toggle(id, get, set) {
   const el = $(id), paint = () => el.setAttribute('aria-checked', String(!!get()));
   el.addEventListener('click', () => { set(!get()); paint(); });
   paint();
-  return paint;
+  return keepPaint(el, paint);
 }
 function slider(id, get, set) {
   const el = $(id), paint = () => { el.value = get(); el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%'); };
   el.addEventListener('input', () => { set(+el.value); el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%'); });
   paint();
-  return paint;
+  return keepPaint(el, paint);
 }
 const applySim = () => { if (eng && eng.kind) eng.params = simParams(); };
 let guideTimer = 0;
@@ -846,6 +849,20 @@ toggle('sHarai', () => S.harai, v => { S.harai = v; save(); });
 toggle('sSplatter', () => S.splatter, v => { S.splatter = v; save(); });
 toggle('sDrops', () => S.drops, v => { S.drops = v; save(); });
 toggle('sVertical', () => S.vertical, v => { S.vertical = v; save(); if (eng) eng.setVertical(v); });
+// 初期設定に戻す: お手本 (text, name, seal, typeface, layout) / 墨と筆 (everything in 墨と紙 but the paper)
+const clone = (o) => JSON.parse(JSON.stringify(o));
+$('gReset').addEventListener('click', () => {
+  S.guide = clone(DEF.guide); S.seal = clone(DEF.seal); save();
+  $('gText').value = S.guide.text; $('gName').value = S.guide.name; $('sealText').value = S.seal.text;
+  (PAINTS.guideSheet || []).forEach(p => p()); paintSealRows(); chipsPaint(); paintFontList(); drawGuide();
+  toast('お手本を初期設定に戻しました');
+});
+$('sReset').addEventListener('click', () => {
+  for (const k of ['density', 'amount', 'kasure', 'bleed', 'stab', 'harai', 'splatter', 'drops', 'vertical']) S[k] = clone(DEF[k]);
+  S.feel = clone(DEF.feel); $('fPreset').value = S.feel.preset; save();
+  (PAINTS.setSheet || []).forEach(p => p()); paintFeelValues(); applySim(); if (eng) eng.setVertical(S.vertical);
+  toast('墨と筆を初期設定に戻しました');
+});
 const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + ' 紙を変えると、いま書いている作品は消えます。'; };
 // each paper drawn to one common scale (the tallest, 書初, 44 px high), so the sizes compare at a glance
 const PAPER_PX = 44 / Math.max(...Object.values(PAPERS).map(p => p.h));
@@ -1422,17 +1439,8 @@ function playTick(now) {
 // keep the real image over the sheet when the frame changes size
 if (PLAY_ID) new ResizeObserver(() => { const f = play.fin, r = view.rect; if (f) Object.assign(f.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); }).observe(stage);
 
-/* ---------- 画面の書体: Noto Serif JP, headings ExtraBold (800), the rest Medium (500) ---------- */
+/* 画面の書体: Noto Serif JP, headings ExtraBold (800), the rest Medium (500) */
 try { localStorage.removeItem('shodo.uiFont'); } catch (e) {} // left over from the typeface picker (removed)
-// shows whether the UI typeface actually loaded, at the foot of the ⋯ menu
-(function checkUiFont() {
-  if (!document.fonts) return;
-  $('fontState').textContent = ' · 書体 …';
-  Promise.race([document.fonts.load('500 16px "Noto Serif JP"', '書道'), new Promise((r) => setTimeout(() => r(null), 8000))]).then((l) => {
-    const ok = l && l.length > 0 && l.every(x => x.status === 'loaded');
-    $('fontState').textContent = ok ? ' · 書体 OK' : ' · 書体 未読込';
-  }).catch(() => { $('fontState').textContent = ' · 書体 失敗'; });
-})();
 /* ---------- tips ---------- */
 const TIP_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M4 18c4-1 7-4 9-9l2-5 2 1-2 5c-2 5-5 8-11 9z"/></svg>';
 $('tips').innerHTML = [

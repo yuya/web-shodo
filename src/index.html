@@ -175,7 +175,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 </div>
 
 <style>
-.mver{margin:4px 12px 4px;font:400 12px/1.4 var(--font);color:var(--label-2);text-align:right}
+.btn.reset{margin-top:22px}
 .scrim{position:fixed;inset:0;background:var(--scrim);opacity:0;transition:opacity .3s;z-index:20}
 .scrim.on{opacity:1}
 .menu{position:fixed;z-index:30;min-width:230px;border-radius:16px;padding:6px;transform-origin:top right;transform:scale(.9);opacity:0;transition:transform .25s var(--ease),opacity .2s}
@@ -291,7 +291,6 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   <button class="mi" role="menuitem" id="miAbout">このサイトについて<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".9" fill="currentColor"/></svg></button>
   <div class="msep"></div>
   <button class="mi danger" role="menuitem" id="miNew">新しい紙にする<svg class="i" viewBox="0 0 24 24"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/></svg></button>
-  <p class="mver">版 __BUILD__<span id="fontState"></span></p>
 </div>
 
 <section class="sheet" id="guideSheet" role="dialog" aria-modal="true" aria-labelledby="gT" hidden>
@@ -323,6 +322,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       <div class="r"><label for="gOpacity">濃さ</label><div class="sl"><span>薄</span><input type="range" id="gOpacity" min="0.08" max="0.6" step="0.01"><span>濃</span></div></div>
       <div class="r"><span id="gGridL">マス目</span><button class="sw2" role="switch" id="gGrid" aria-labelledby="gGridL"></button></div>
     </div>
+    <button class="btn sec reset" id="gReset">お手本を初期設定に戻す</button>
   </div>
 </section>
 
@@ -357,6 +357,8 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <p class="gh" id="sPaperGh">用紙</p>
     <div class="grp"><div class="seg papers" id="sPaper" role="radiogroup" aria-labelledby="sPaperGh"></div></div>
     <p class="foot" id="paperNote"></p>
+    <button class="btn sec reset" id="sReset">墨と筆を初期設定に戻す</button>
+    <p class="foot">用紙はそのままです（変えると作品が消えるため）。</p>
     <div id="devFeel" hidden>
     <p class="gh">手触り調整（開発用）</p>
     <div class="grp">
