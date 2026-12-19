@@ -74,8 +74,10 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .consent{padding:12px 16px;margin:0 0 4px}
 .consent p,.about .txt p{margin:0 0 8px;font:400 14px/1.6 var(--font);color:var(--label-2)}
 .consent p:last-child,.about .txt p:last-child{margin:0}
-.consent{max-height:clamp(96px,19dvh,168px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
-  -webkit-mask-image:linear-gradient(#000 calc(100% - 22px),transparent);mask-image:linear-gradient(#000 calc(100% - 22px),transparent)}
+.grp.consent{max-height:clamp(96px,19dvh,168px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+/* the fade that says "more below" sits on a wrapper: a mask on the scroller itself stops touch scrolling in Safari */
+.consentWrap{position:relative}
+.consentWrap::after{content:'';position:absolute;left:0;right:0;bottom:4px;height:24px;border-radius:0 0 12px 12px;pointer-events:none;background:linear-gradient(transparent,var(--cell))}
 .consent ul{margin:0;padding:0 0 14px 1.1em;font:400 13px/1.55 var(--font);color:var(--label-2)}
 .consent li{margin:0 0 5px}
 .consent li::marker{color:var(--label-3)}
@@ -413,14 +415,14 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <img class="prev ogprev" id="ogImg" alt="共有したときに表示される画像のプレビュー">
     <p class="foot" id="shareNote" style="text-align:center;margin:12px 8px 14px;-webkit-user-select:text;user-select:text;word-break:break-all"></p>
     <div id="shareConsent">
-      <div class="grp consent" tabindex="0" aria-label="共有についての注意">
+      <div class="consentWrap"><div class="grp consent" tabindex="0" aria-label="共有についての注意">
         <ul>
           <li>「リンクをつくる」で、上の画像・作品の画像・筆の動き（位置・速さ・筆圧と、筆や墨の設定）がサーバー（Cloudflare）に送られます。</li>
           <li>リンクを知っている人なら誰でも見られます。作品のページでは、書いているところを再生します。</li>
           <li><b class="keepDays">90</b>日で自動的に消えます。⋯メニューの「共有したリンク」から、いつでも消せます。</li>
           <li>人を傷つける言葉や個人情報が入った作品は、知らせを受けて削除します（<a href="#" id="shareRules">共有のルール</a>）。</li>
         </ul>
-      </div>
+      </div></div>
       <p class="warn" id="sealWarn" hidden></p>
     </div>
     <button class="btn pri" id="shareMake">リンクをつくる</button>
