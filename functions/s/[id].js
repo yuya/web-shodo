@@ -133,7 +133,7 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig" class="wait"
     f = document.createElement('iframe');
     f.title = '書いているところの再生'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
     f.src = '/?play=${id}&img=' + encodeURIComponent(img.currentSrc || img.src) + (tune ? '&lead=' + tune.lead + '&settle=' + tune.settle + '&morph=' + tune.mode : '');
-    f.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .4s;pointer-events:none;box-shadow:none;background:transparent';
+    f.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;display:block;opacity:0;transition:opacity .4s;pointer-events:none;box-shadow:none;background:transparent';
     fig.appendChild(f);
   }
   addEventListener('message', function (e) {

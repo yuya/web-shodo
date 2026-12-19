@@ -174,7 +174,10 @@ function placePaper() {
   if (!eng || !eng.kind) return;
   const k = eng.kind, m = PLAY_ID ? 0 : view.sw < 600 ? 14 : 28; // replay: the sheet fills its frame
   const fit = Math.max(0.1, Math.min((view.sw - 2 * m) / k.w, (view.sh - 2 * m) / k.h));
-  const s = fit * view.z, w = k.w * s, h = k.h * s;
+  const s = fit * view.z;
+  // replay: exactly the frame, which the work's page sizes to the finished image, so the sheet fills it
+  // edge to edge like the still (any difference in shape is a fraction of a percent)
+  const w = PLAY_ID ? view.sw : k.w * s, h = PLAY_ID ? view.sh : k.h * s;
   if (view.z <= 1.001) { view.px = 0; view.py = 0; }
   const lx = Math.max(0, (w - view.sw) / 2 + 60), ly = Math.max(0, (h - view.sh) / 2 + 60);
   view.px = clamp(view.px, -lx, lx); view.py = clamp(view.py, -ly, ly);
@@ -493,7 +496,7 @@ function frame() {
 function viewUniforms() {
   const g = S.guide, d = view.dpr, r = view.rect;
   return {
-    rect: [r.x * d, r.y * d, r.w * d, r.h * d], bg: view.bg, shadow: view.dark ? 0.0 : 0.16,
+    rect: [r.x * d, r.y * d, r.w * d, r.h * d], bg: view.bg, shadow: view.dark || PLAY_ID ? 0.0 : 0.16,
     guide: g.show ? g.opacity : 0, grid: g.show && g.grid ? g.opacity * 0.55 : 0,
     guideTint: g.color === 'shu' ? [0.98, 0.42, 0.3] : [0.42, 0.42, 0.44],
   };
