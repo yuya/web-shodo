@@ -1138,6 +1138,7 @@ async function openShare(fresh) {
   const mk = $('shareMake'), note = $('shareNote');
   $('shareGo').hidden = $('shareCopy').hidden = $('shareDel').hidden = $('shareRedo').hidden = true; $('shareConsent').hidden = false;
   mk.hidden = false; mk.disabled = true; shareUrl = ''; shareBlobs = null;
+  shareTextConf(); // read the season's share line now, so the share button doesn't wait on it
   // the seal (often made from a real name) is part of the image: say so before it goes public
   const sw = $('sealWarn'), sc = S.seal.on && (S.seal.text || S.guide.name || '').trim() ? sealChars().join('') : '';
   sw.hidden = !sc; if (sc) sw.textContent = `印の「${sc}」も画像に入って公開されます。本名のときは、共有する前に確かめてください。`;
@@ -1160,6 +1161,24 @@ async function openShare(fresh) {
   if (sharesToday() >= DAILY_SHARES) { note.textContent = `共有できるのは1日${DAILY_SHARES}件までです。明日またお試しください。`; return; }
   note.textContent = 'リンクを送ると、この画像つきで表示されます。';
   mk.disabled = false;
+}
+/* 共有ボタンの文: share-text.json (periods by date, Japan time) so it can change with the season
+   without touching the code; the built-in line if the file can't be read */
+const SHARE_TEXT_DEFAULT = '#Web書道 で書きました。';
+let shareTextP = null;
+function shareTextConf() {
+  if (!shareTextP) shareTextP = Promise.race([fetch('/share-text.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null), new Promise(r => setTimeout(() => r(null), 1500))]).catch(() => null);
+  return shareTextP;
+}
+async function shareText(url) {
+  const conf = await shareTextConf();
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // JST date, YYYY-MM-DD
+  let t = conf && typeof conf.default === 'string' ? conf.default : SHARE_TEXT_DEFAULT;
+  for (const p of (conf && Array.isArray(conf.periods) ? conf.periods : [])) {
+    if (p && typeof p.text === 'string' && (!p.from || today >= p.from) && (!p.to || today <= p.to)) { t = p.text; break; }
+  }
+  t = t.slice(0, 200);
+  return t.includes('{url}') ? t.replace('{url}', url) : `${t}\n${url}`;
 }
 // a toast that shows above an open sheet (the usual one sits under it)
 let ftoastT = 0;
@@ -1214,7 +1233,7 @@ $('shareDel').addEventListener('click', async () => {
 $('shareGo').addEventListener('click', async () => {
   if (!shareUrl) return;
   // the link goes inside the text: given text and url separately, the X app (and some others) keep only the url
-  try { await navigator.share({ text: `#Web書道 で書きました。\n${shareUrl}` }); }
+  try { await navigator.share({ text: await shareText(shareUrl) }); }
   catch (e) { /* cancelled */ }
 });
 $('shareCopy').addEventListener('click', async () => {
