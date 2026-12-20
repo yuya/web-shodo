@@ -682,6 +682,7 @@ document.addEventListener('keydown', (e) => {
 
 /* ---------- dock ---------- */
 function renderDock() {
+  if ($('paperBtn')) paintPaperBtn();
   paintBrush();
   const inks = $('inks');
   inks.innerHTML = INKS.map(i => `<button class="sw" role="radio" aria-checked="${i.id === S.ink}" aria-label="${i.name}" title="${i.name}" data-i="${i.id}" style="--c:${swatchColor(i.A)}"><i></i></button>`).join('')
@@ -716,6 +717,7 @@ $('inks').addEventListener('change', (e) => { if (e.target.id === 'customInk') r
 /* ---------- menu ---------- */
 let menuOpen = false;
 function openMenu() {
+  closePop();
   const m = $('menu'), b = $('moreBtn').getBoundingClientRect();
   m.hidden = false; m.style.top = (b.bottom + 6) + 'px'; m.style.right = Math.max(8, innerWidth - b.right) + 'px';
   requestAnimationFrame(() => m.classList.add('on'));
@@ -735,7 +737,52 @@ $('miHelp').addEventListener('click', () => { closeMenu(); showSheet('helpSheet'
 $('miAbout').addEventListener('click', () => { closeMenu(); showSheet('aboutSheet'); });
 $('shareRules').addEventListener('click', (e) => { e.preventDefault(); showSheet('aboutSheet'); setTimeout(() => $('rules').scrollIntoView({ block: 'center' }), 350); });
 $('miShares').addEventListener('click', () => { closeMenu(); paintShares(); showSheet('sharesSheet'); });
-$('miNew').addEventListener('click', () => { closeMenu(); if (!brush) { setSheetShare(null); eng.clearSheet(); tlClear(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); } });
+$('miNew').addEventListener('click', () => { closeMenu(); if (!brush) newSheet(); });
+
+/* ---------- 用紙 (toolbar) and 新しい紙 (top bar) menus ---------- */
+// each paper's shape at a fixed height (h px), so even the small ones read at icon size
+const PAPER_ICON = (p, h) => `<span class="pv${p.border ? ' gold' : ''}" style="width:${(h * p.w / p.h).toFixed(1)}px;height:${h}px"></span>`;
+function paintPaperBtn() {
+  const p = PAPERS[S.paper]; $('paperIcon').outerHTML = PAPER_ICON(p, 19).replace('<span class="pv', '<span id="paperIcon" aria-hidden="true" class="pv');
+  $('paperName').textContent = p.name; $('paperBtn').setAttribute('aria-label', `用紙：${p.name}`);
+}
+let popOpen = null;
+function openPop(menu, btn, html, up) {
+  closePop(); closeMenu();
+  menu.innerHTML = html; const b = btn.getBoundingClientRect();
+  menu.hidden = false; menu.style.right = Math.max(8, innerWidth - b.right) + 'px';
+  if (up) { menu.style.top = 'auto'; menu.style.bottom = (innerHeight - b.top + 8) + 'px'; } else { menu.style.bottom = 'auto'; menu.style.top = (b.bottom + 6) + 'px'; }
+  requestAnimationFrame(() => menu.classList.add('on'));
+  btn.setAttribute('aria-expanded', 'true'); popOpen = { menu, btn };
+  const f = menu.querySelector('.mi'); if (f) f.focus({ preventScroll: true });
+}
+function closePop() {
+  if (!popOpen) return;
+  const { menu, btn } = popOpen; popOpen = null;
+  menu.classList.remove('on'); btn.setAttribute('aria-expanded', 'false');
+  setTimeout(() => { if (!popOpen || popOpen.menu !== menu) menu.hidden = true; }, 220);
+}
+document.addEventListener('pointerdown', (e) => { if (popOpen && !e.target.closest('#paperMenu,#newMenu,#paperBtn,#newBtn')) closePop(); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && popOpen) { const b = popOpen.btn; closePop(); b.focus(); } });
+const paperItem = (p, label, checked) => `<button class="mi" role="${checked === null ? 'menuitem' : 'menuitemradio'}"${checked === null ? '' : ` aria-checked="${checked}"`} data-p="${p.id}"><span class="pvw">${PAPER_ICON(p, 24)}</span><span class="pl">${label}<small>${(p.w / 10).toFixed(1).replace(/\.0$/, '')}×${(p.h / 10).toFixed(1).replace(/\.0$/, '')} cm</small></span>${checked ? '<svg class="i ck" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</button>`;
+$('paperBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (popOpen && popOpen.btn.id === 'paperBtn') return closePop();
+  openPop($('paperMenu'), $('paperBtn'), Object.values(PAPERS).map(p => paperItem(p, p.name, p.id === S.paper)).join('') +
+    '<div class="msep"></div><button class="mi danger" role="menuitem" data-new="1">新しい紙にする<svg class="i" viewBox="0 0 24 24"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/></svg></button>', true);
+});
+$('paperMenu').addEventListener('click', (e) => {
+  const b = e.target.closest('.mi'); if (!b) return; closePop();
+  if (b.dataset.new) { if (!brush) newSheet(); return; }
+  if (b.dataset.p !== S.paper) startPaper(b.dataset.p);
+});
+$('newBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (popOpen && popOpen.btn.id === 'newBtn') return closePop();
+  openPop($('newMenu'), $('newBtn'), Object.values(PAPERS).map(p => paperItem(p, `${p.name}で始める`, null)).join(''), false);
+});
+$('newMenu').addEventListener('click', (e) => { const b = e.target.closest('.mi'); if (!b) return; closePop(); startPaper(b.dataset.p); });
+paintPaperBtn();
 
 /* ---------- sheets ---------- */
 let openSheet = null, lastFocus = null;
@@ -867,12 +914,20 @@ const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + ' 
 // each paper drawn to one common scale (the tallest, 書初, 44 px high), so the sizes compare at a glance
 const PAPER_PX = 44 / Math.max(...Object.values(PAPERS).map(p => p.h));
 const paperLabel = (p) => `<span class="pv${p.border ? ' gold' : ''}" style="width:${(p.w * PAPER_PX).toFixed(1)}px;height:${(p.h * PAPER_PX).toFixed(1)}px" aria-hidden="true"></span><span class="pn">${p.name}</span><span class="pd">${(p.w / 10).toFixed(1).replace(/\.0$/, '')}×${(p.h / 10).toFixed(1).replace(/\.0$/, '')} cm</span>`;
-const paintPaper = segment('sPaper', Object.values(PAPERS).map(p => [p.id, paperLabel(p)]), () => S.paper, v => {
-  if (v === S.paper) return;
-  const go = () => { S.paper = v; save(); setSheetShare(null); setupPaper(); tlReset(); inked = false; paintInkUI(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); };
-  if (eng && eng.canUndo()) confirmBox(`${PAPERS[v].name}に変えますか？`, 'いまの作品は消えて、取り消しでも戻せません。', '紙を変える').then(ok => { if (ok) go(); else paintPaper(); });
-  else go();
-});
+// 新しい紙: the same paper again (undo brings the work back) or another paper (it can't come back)
+function newSheet() { setSheetShare(null); eng.clearSheet(); tlClear(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); }
+async function startPaper(v, { ask = true } = {}) {
+  if (brush) return;
+  const has = eng && eng.canUndo(), same = v === S.paper;
+  if (has && ask) {
+    const ok = await confirmBox(same ? `${PAPERS[v].name}で新しく始めますか？` : `${PAPERS[v].name}に変えますか？`,
+      same ? 'いまの作品は消えます（取り消しで戻せます）。' : 'いまの作品は消えて、取り消しでも戻せません。', same ? '新しくする' : '紙を変える');
+    if (!ok) { paintPaper(); return; }
+  }
+  if (same) { if (has) newSheet(); return; }
+  S.paper = v; save(); setSheetShare(null); setupPaper(); tlReset(); inked = false; paintInkUI(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); paintPaperBtn();
+}
+const paintPaper = segment('sPaper', Object.values(PAPERS).map(p => [p.id, paperLabel(p)]), () => S.paper, v => { if (v !== S.paper) startPaper(v); });
 paperNote();
 $('guideBtn').addEventListener('click', () => { showSheet('guideSheet'); requestAnimationFrame(() => { paintPreview(); paintFontList(); }); });
 $('setBtn').addEventListener('click', () => showSheet('setSheet'));

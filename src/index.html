@@ -103,6 +103,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
     <div class="capsule glass">
       <button class="ib" id="undoBtn" aria-label="一画取り消す" title="取り消す (⌘Z)" disabled><svg class="i" viewBox="0 0 24 24"><path d="M8.5 13.5 4 9l4.5-4.5"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg></button>
       <button class="ib" id="redoBtn" aria-label="やり直す" title="やり直す (⇧⌘Z)" disabled><svg class="i" viewBox="0 0 24 24"><path d="M15.5 13.5 20 9l-4.5-4.5"/><path d="M20 9H10a5.5 5.5 0 0 0 0 11h3"/></svg></button>
+      <button class="ib" id="newBtn" aria-label="新しい紙" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5M12 11v6M9 14h6"/></svg></button>
       <claude-share hidden><button class="ib" aria-label="共有"><svg class="i" viewBox="0 0 24 24"><path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M7.5 11H6a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 18 11h-1.5"/></svg></button></claude-share>
       <button class="ib" id="shareBtn" aria-label="共有" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M7.5 11H6a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 18 11h-1.5"/></svg></button>
       <button class="ib" id="moreBtn" aria-label="その他" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="12" r=".9" fill="currentColor"/><circle cx="12" cy="12" r=".9" fill="currentColor"/><circle cx="16" cy="12" r=".9" fill="currentColor"/></svg></button>
@@ -180,6 +181,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
     </div>
     <div class="row2">
       <div class="inks" id="inks" role="radiogroup" aria-label="墨の色"></div>
+      <button class="tb" id="paperBtn" aria-label="用紙" aria-haspopup="menu" aria-expanded="false"><span class="pv" id="paperIcon" aria-hidden="true"></span><span id="paperName">半紙</span></button>
       <button class="tb" id="guideBtn" aria-label="お手本を設定"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12 6.5v4.5M9.5 8.5h5M12 13.5v4"/></svg>お手本</button>
       <button class="tb" id="setBtn" aria-label="墨と紙の設定"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>設定</button>
     </div>
@@ -193,6 +195,13 @@ ul.foot.fl{margin-top:8px;margin-bottom:0;padding-left:calc(16px + 1.1em)}ul.foo
 .scrim.on{opacity:1}
 .menu{position:fixed;z-index:30;min-width:230px;border-radius:16px;padding:6px;transform-origin:top right;transform:scale(.9);opacity:0;transition:transform .25s var(--ease),opacity .2s}
 .menu.on{transform:none;opacity:1}
+.menu.up{transform-origin:bottom right}
+.mi .pvw{width:28px;display:flex;justify-content:center;align-items:center;flex:none}
+.mi .pv,.tb .pv{display:block;border-radius:1.5px;background:#f6f3ec;box-shadow:0 0 0 1px rgba(0,0,0,.28)}
+.mi .pv.gold,.tb .pv.gold{box-shadow:0 0 0 1px rgba(0,0,0,.28),inset 0 0 0 1.5px #c9a64a}
+.mi .pl{flex:1;display:flex;flex-direction:column;gap:3px}.mi .pl small{font:400 12px/1 var(--font);color:var(--label-2)}
+.mi[aria-checked=true]{font-weight:700}.mi .ck{width:18px;flex:none;color:var(--accent-text)}
+.tb .pv{margin:0 0 2px}
 .mi{width:100%;min-height:46px;border:0;background:none;border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 12px;font:400 17px/1 var(--font);color:var(--label);text-align:left}
 .mi:active,.mi:hover{background:var(--fill-2)}
 .mi svg{width:21px;height:21px}
@@ -297,6 +306,8 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 .alert .ab button.danger{color:var(--red)}
 </style>
 <div class="scrim" id="scrim" hidden></div>
+<div class="menu glass up" id="paperMenu" role="menu" aria-label="用紙" hidden></div>
+<div class="menu glass" id="newMenu" role="menu" aria-label="新しい紙" hidden></div>
 <div class="menu glass" id="menu" role="menu" aria-label="その他" hidden>
   <button class="mi main" role="menuitem" id="miSave">画像を保存<svg class="i" viewBox="0 0 24 24"><path d="M12 3.5v11M8 10.5l4 4 4-4"/><path d="M4.5 15v3.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V15"/></svg></button>
   <button class="mi" role="menuitem" id="miShares">共有したリンク<svg class="i" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
