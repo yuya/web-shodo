@@ -1234,8 +1234,11 @@ async function shareText(url) {
   const conf = await shareTextConf();
   const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // JST date, YYYY-MM-DD
   let t = conf && typeof conf.default === 'string' ? conf.default : SHARE_TEXT_DEFAULT;
+  // what the sheet is showing right now, for a period's `when`
+  const g = S.guide || {}, chars = Array.from(String(g.text || '').replace(/\s/g, '')).length;
+  const fits = (w) => !w || ((w.guideShown === undefined || !!g.show === !!w.guideShown) && (w.guideChars === undefined || chars === +w.guideChars));
   for (const p of (conf && Array.isArray(conf.periods) ? conf.periods : [])) {
-    if (p && typeof p.text === 'string' && (!p.from || today >= p.from) && (!p.to || today <= p.to)) { t = p.text; break; }
+    if (p && typeof p.text === 'string' && (!p.from || today >= p.from) && (!p.to || today <= p.to) && fits(p.when)) { t = p.text; break; }
   }
   t = t.slice(0, 200);
   return t.includes('{url}') ? t.replace('{url}', url) : `${t}\n${url}`;
