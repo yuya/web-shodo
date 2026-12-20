@@ -1130,7 +1130,7 @@ async function openShare(fresh) {
     shareUrl = ss.url; shareId = ss.id; shareBlobs = null;
     const im = $('ogImg'); im.style.visibility = ''; im.src = ss.og || '';
     const e = new Date(ss.exp || Date.now() + SHARE_DAYS * 864e5), more = strokeCount() !== ss.n;
-    $('shareNote').textContent = `このリンクで共有しています（${e.getMonth() + 1}月${e.getDate()}日まで表示）。` + (more ? '共有したあとに書き足した分は、このリンクには入っていません。' : '');
+    $('shareNote').textContent = `このリンクで共有しています（${e.getMonth() + 1}月${e.getDate()}日ごろまで表示）。` + (more ? '共有したあとに書き足した分は、このリンクには入っていません。' : '');
     showLinked(ss.url, ss.exp, true);
     $('shareRedo').hidden = !more;
     return;
@@ -1189,7 +1189,7 @@ $('shareMake').addEventListener('click', async () => {
       setSheetShare({ id: j.id, url: j.url, og: j.og, exp: j.expires, n: strokeCount() });
     }
     const exp = j.expires ? new Date(j.expires) : new Date(Date.now() + SHARE_DAYS * 864e5);
-    note.textContent = `リンクができました。${exp.getMonth() + 1}月${exp.getDate()}日まで表示されます。`;
+    note.textContent = `リンクができました。${exp.getMonth() + 1}月${exp.getDate()}日ごろまで表示されます。`;
     showLinked(j.url, j.expires, !!j.delKey);
     gotUrl(j.url);
     let ok = false;
