@@ -119,6 +119,8 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .mini i{position:absolute;border:1.5px solid var(--accent);border-radius:2px;background:rgba(192,60,38,.08);box-sizing:border-box}
 @media (prefers-reduced-motion:reduce){.mini{transition:none}}
 .pill::before{content:"";position:absolute;inset:-4px}
+.ftoast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);z-index:45;transform:translate(-50%,-8px);margin:0;width:max-content;max-width:calc(100% - 32px);border-radius:16px;padding:10px 16px;font:700 15px/1.45 var(--font);text-align:center;opacity:0;pointer-events:none;transition:opacity .25s,transform .3s var(--ease)}
+.ftoast.on{opacity:1;transform:translate(-50%,0)}
 .toast{position:absolute;left:50%;bottom:12px;transform:translate(-50%,8px);margin:0;width:max-content;max-width:calc(100% - 32px);border-radius:16px;padding:10px 16px;font:400 15px/1.45 var(--font);text-align:center;opacity:0;pointer-events:none;transition:opacity .3s,transform .3s var(--ease)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .fail{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--label-2)}
@@ -491,6 +493,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   <div class="ab"><button id="aNo">キャンセル</button><button class="danger" id="aYes"></button></div>
 </div>
 
+<p class="ftoast glass" id="ftoast" role="status" aria-live="polite"></p>
 <script>
 {
 /*__SCRIPT__*/

@@ -1161,9 +1161,20 @@ async function openShare(fresh) {
   note.textContent = 'リンクを送ると、この画像つきで表示されます。';
   mk.disabled = false;
 }
+// a toast that shows above an open sheet (the usual one sits under it)
+let ftoastT = 0;
+function sheetToast(msg) { const t = $('ftoast'); t.textContent = msg; t.classList.add('on'); clearTimeout(ftoastT); ftoastT = setTimeout(() => t.classList.remove('on'), 2200); }
 $('shareMake').addEventListener('click', async () => {
   if (!shareBlobs) return;
   const mk = $('shareMake'), note = $('shareNote');
+  // copy the link as soon as it exists. The clipboard is claimed now, inside the tap, with the text to
+  // follow: Safari refuses a copy that starts after the upload's wait.
+  let gotUrl, noUrl; const urlP = new Promise((res, rej) => { gotUrl = res; noUrl = rej; }); urlP.catch(() => {});
+  let copied = null;
+  try {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write)
+      copied = navigator.clipboard.write([new ClipboardItem({ 'text/plain': urlP.then(u => new Blob([u], { type: 'text/plain' })) })]);
+  } catch (e) { copied = null; }
   mk.disabled = true; note.textContent = 'リンクをつくっています…';
   try {
     const fd = new FormData(); fd.append('og', shareBlobs.ogB, 'og.jpg');
@@ -1180,7 +1191,13 @@ $('shareMake').addEventListener('click', async () => {
     const exp = j.expires ? new Date(j.expires) : new Date(Date.now() + SHARE_DAYS * 864e5);
     note.textContent = `リンクができました。${exp.getMonth() + 1}月${exp.getDate()}日まで表示されます。`;
     showLinked(j.url, j.expires, !!j.delKey);
+    gotUrl(j.url);
+    let ok = false;
+    if (copied) ok = await copied.then(() => true, () => false);
+    if (!ok) ok = await (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(j.url).then(() => true, () => false) : Promise.resolve(false));
+    if (ok) sheetToast('リンクをコピーしました');
   } catch (e) {
+    noUrl(e);
     note.textContent = e.message === 'rate_limited' ? '短い時間に共有しすぎています。少し待ってからお試しください。' : 'リンクをつくれませんでした。通信を確かめて、もう一度お試しください。';
     mk.disabled = false;
   }
