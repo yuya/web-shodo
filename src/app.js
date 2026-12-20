@@ -716,13 +716,13 @@ $('inks').addEventListener('change', (e) => { if (e.target.id === 'customInk') r
 
 /* ---------- menu ---------- */
 let menuOpen = false;
-function openMenu() {
+function openMenu(byKey) {
   closePop();
   const m = $('menu'), b = $('moreBtn').getBoundingClientRect();
   m.hidden = false; m.style.top = (b.bottom + 6) + 'px'; m.style.right = Math.max(8, innerWidth - b.right) + 'px';
   requestAnimationFrame(() => m.classList.add('on'));
   $('moreBtn').setAttribute('aria-expanded', 'true'); menuOpen = true;
-  m.querySelector('.mi').focus({ preventScroll: true });
+  if (byKey) m.querySelector('.mi').focus({ preventScroll: true });
 }
 function closeMenu() {
   if (!menuOpen) return;
@@ -730,7 +730,7 @@ function closeMenu() {
   $('moreBtn').setAttribute('aria-expanded', 'false');
   setTimeout(() => { if (!menuOpen) m.hidden = true; }, 220);
 }
-$('moreBtn').addEventListener('click', (e) => { e.stopPropagation(); menuOpen ? closeMenu() : openMenu(); });
+$('moreBtn').addEventListener('click', (e) => { e.stopPropagation(); menuOpen ? closeMenu() : openMenu(e.detail === 0); });
 document.addEventListener('pointerdown', (e) => { if (menuOpen && !e.target.closest('#menu') && !e.target.closest('#moreBtn')) closeMenu(); }, true);
 $('miSave').addEventListener('click', () => { closeMenu(); openSave(); });
 $('miHelp').addEventListener('click', () => { closeMenu(); showSheet('helpSheet'); });
@@ -746,14 +746,15 @@ function paintPaperBtn() {
   $('paperName').textContent = p.name; $('paperBtn').setAttribute('aria-label', `用紙：${p.name}`);
 }
 let popOpen = null;
-function openPop(menu, btn, html, up) {
+function openPop(menu, btn, html, up, byKey) {
   closePop(); closeMenu();
   menu.innerHTML = html; const b = btn.getBoundingClientRect();
   menu.hidden = false; menu.style.right = Math.max(8, innerWidth - b.right) + 'px';
   if (up) { menu.style.top = 'auto'; menu.style.bottom = (innerHeight - b.top + 8) + 'px'; } else { menu.style.bottom = 'auto'; menu.style.top = (b.bottom + 6) + 'px'; }
   requestAnimationFrame(() => menu.classList.add('on'));
   btn.setAttribute('aria-expanded', 'true'); popOpen = { menu, btn };
-  const f = menu.querySelector('.mi'); if (f) f.focus({ preventScroll: true });
+  // focus the first item only when opened from the keyboard: a tap shouldn't leave a focus ring on it
+  const f = menu.querySelector('.mi'); if (f && byKey) f.focus({ preventScroll: true });
 }
 function closePop() {
   if (!popOpen) return;
@@ -769,7 +770,7 @@ $('paperBtn').addEventListener('click', (e) => {
   e.stopPropagation();
   if (popOpen && popOpen.btn.id === 'paperBtn') return closePop();
   openPop($('paperMenu'), $('paperBtn'), Object.values(PAPERS).map(p => paperItem(p, p.name, p.id === S.paper)).join('') +
-    '<div class="msep"></div>' + NEW_ITEM, true);
+    '<div class="msep"></div>' + NEW_ITEM, true, e.detail === 0);
 });
 $('paperMenu').addEventListener('click', (e) => {
   const b = e.target.closest('.mi'); if (!b) return; closePop();
@@ -779,7 +780,7 @@ $('paperMenu').addEventListener('click', (e) => {
 $('newBtn').addEventListener('click', (e) => {
   e.stopPropagation();
   if (popOpen && popOpen.btn.id === 'newBtn') return closePop();
-  openPop($('newMenu'), $('newBtn'), NEW_ITEM + '<div class="msep"></div>' + Object.values(PAPERS).map(p => paperItem(p, `${p.name}で始める`, null)).join(''), false);
+  openPop($('newMenu'), $('newBtn'), Object.values(PAPERS).map(p => paperItem(p, `${p.name}で始める`, null)).join('') + '<div class="msep"></div>' + NEW_ITEM, false, e.detail === 0);
 });
 $('newMenu').addEventListener('click', (e) => {
   const b = e.target.closest('.mi'); if (!b) return; closePop();
