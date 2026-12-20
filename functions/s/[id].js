@@ -75,6 +75,13 @@ figure{position:relative;margin:0;width:100%;max-width:560px}
 figure img{max-width:none;max-height:none;transition:opacity .4s}
 /* 書いているところ: blank paper until the replay starts, so the finished work doesn't flash up first */
 figure.wait{background:#f6f3ec;box-shadow:0 6px 24px rgba(0,0,0,.18)}figure.wait:not(.sized){aspect-ratio:243/333}figure.wait img{opacity:0}
+/* while waiting: three drops of ink appear one after another, like a brush being loaded */
+.inkload{position:absolute;inset:0;display:none;align-items:center;justify-content:center;gap:14px;pointer-events:none;z-index:1}
+figure.wait .inkload{display:flex}
+.inkload i{width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 45% 40%,#1b1712 0 55%,rgba(27,23,18,.55) 70%,rgba(27,23,18,0) 78%);transform:scale(0);opacity:0;animation:drop 1.8s infinite}
+.inkload i:nth-child(2){animation-delay:.3s}.inkload i:nth-child(3){animation-delay:.6s}
+@keyframes drop{0%{transform:scale(0) translateY(-6px);opacity:0}14%{transform:scale(1.15);opacity:1}22%{transform:scale(1)}70%{transform:scale(1.08);opacity:1;filter:blur(.2px)}88%,100%{transform:scale(1.2);opacity:0;filter:blur(1.5px)}}
+@media (prefers-reduced-motion:reduce){.inkload i{animation:none;transform:none;opacity:.8}}
 figure img{-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
 button.again{position:absolute;right:10px;bottom:10px;z-index:2;width:44px;height:44px;border:0;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(20,18,16,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);cursor:pointer}
 button.again{transition:opacity .25s ease-out}button.again[hidden]{display:grid;opacity:0;pointer-events:none;visibility:hidden;transition:none}
@@ -86,7 +93,7 @@ a.rep{display:inline;background:none;color:var(--label-2);font-weight:400;font-s
 </head>
 <body>
 <h1><a href="/" class="home">${logoSvg()}</a><small>指先で書く書道</small></h1>
-${head.customMetadata && head.customMetadata.tl ? `<figure id="fig" class="wait"><img id="work" src="${img}" alt="Web書道で書いた作品"><button class="again" id="again" type="button" aria-label="もう一度再生" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1-5.6 3.9l1.6.7A4.3 4.3 0 1 0 8 3.7V6L4.5 3 8 0z"/></svg></button></figure>
+${head.customMetadata && head.customMetadata.tl ? `<figure id="fig" class="wait"><span class="inkload" aria-hidden="true"><i></i><i></i><i></i></span><img id="work" src="${img}" alt="Web書道で書いた作品"><button class="again" id="again" type="button" aria-label="もう一度再生" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 1-5.6 3.9l1.6.7A4.3 4.3 0 1 0 8 3.7V6L4.5 3 8 0z"/></svg></button></figure>
 <script>
 // 書いているところ: the drawing app in a frame, in replay-only mode, laid over the image. It plays once
 // by itself; ↺ plays it again. The frame never takes touches, so a long press always reaches the real
@@ -144,7 +151,11 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig" class="wait"
     if (e.data.shodo === 'ready') {
       if (tune && tune.gotReady) tune.gotReady(e.data);
       if (late) { btn.hidden = false; return; } // the work is already showing: leave it, ↺ plays it
-      clearTimeout(wait); f.style.opacity = '1'; reveal(); // the real image goes under the frame (long press saves it)
+      clearTimeout(wait);
+      // the frame comes in at once (no fade, so the finished work can't show through it); the real image
+      // goes in under it a moment later, only so a long press can save it
+      f.style.transition = 'none'; f.style.opacity = '1'; fig.classList.add('playing');
+      setTimeout(reveal, 450);
     }
     if (e.data.shodo === 'fail') { f.remove(); f = null; showWork(); }
     // finished: the frame now shows the real image, so hand over to the real one underneath
