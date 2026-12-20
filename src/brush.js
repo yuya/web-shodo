@@ -184,7 +184,7 @@ class Brush {
     b[o + 8] = this.dPrev; b[o + 9] = dry; b[o + 10] = ang0; b[o + 11] = ang;
     b[o + 12] = this.arc; b[o + 13] = len; b[o + 14] = this.p; b[o + 15] = this.still;
     this.n++;
-    this.rPrev = r; this.dPrev = dry; this.angPrev = ang; this.arc += len; this.pos[0] = x1; this.pos[1] = y1; this.tProc += dt * 1000;
+    this.rPrev = r; this.ext = Math.max(this.ext || 0, r + lh); this.dPrev = dry; this.angPrev = ang; this.arc += len; this.pos[0] = x1; this.pos[1] = y1; this.tProc += dt * 1000;
   }
   // one slanted footprint at (x, y): the leaning brush pressed in place (strength k ≤ 1)
   _foot(x, y, k) {
@@ -195,6 +195,17 @@ class Brush {
     b[o] = x - lx; b[o + 1] = y - ly; b[o + 2] = x + lx; b[o + 3] = y + ly;
     b[o + 4] = r; b[o + 5] = r; b[o + 6] = -0.02; b[o + 7] = c.flow * 0.08;
     b[o + 8] = this.dPrev; b[o + 9] = this.dPrev; b[o + 10] = a; b[o + 11] = a;
+    b[o + 12] = this.arc; b[o + 13] = 0; b[o + 14] = this.p; b[o + 15] = this.still;
+    this.n++;
+  }
+  // a pressed-in-place oval of half-width r, stretched ±lh along the slant
+  _dab(x, y, r, lh) {
+    const c = this.c, lx = LEAN[0] * lh, ly = LEAN[1] * lh;
+    if (this.n >= 1024) this._flush();
+    const o = this.n * 16, b = this.buf, a = Math.atan2(LEAN[1], LEAN[0]);
+    b[o] = x - lx; b[o + 1] = y - ly; b[o + 2] = x + lx; b[o + 3] = y + ly;
+    b[o + 4] = r; b[o + 5] = r; b[o + 6] = -0.03; b[o + 7] = c.flow * 0.1;
+    b[o + 8] = 0; b[o + 9] = 0; b[o + 10] = a; b[o + 11] = a;
     b[o + 12] = this.arc; b[o + 13] = 0; b[o + 14] = this.p; b[o + 15] = this.still;
     this.n++;
   }
@@ -292,6 +303,12 @@ class Brush {
       // 止め: the brush lifts straight up
       let p = this.p; const p0 = Math.max(p, 0.05);
       for (let i = 0; i < 9; i++) { p *= 0.72; this._sub(this.pos[0], this.pos[1], dt, -1, { p, prog: 1 - p / p0 }); }
+    }
+    // 点: the brush was pressed and lifted without travelling (ご's dots, 心's dots). The resting footprint
+    // alone is a thin slanted capsule; a real dab spreads into a plump oval along the same slant.
+    if (this.arc < c.R * 0.6) {
+      const base = Math.max(this.ext || 0, c.R * 0.5 * (0.6 + 0.4 * this.press)); // the footprint's reach while pressed
+      this._dab(this.anc[0], this.anc[1], base * 0.74, base * 0.26);
     }
     if (c.fxPlay) this._fxDue(true);
     this._flush();
