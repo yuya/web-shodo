@@ -737,7 +737,6 @@ $('miHelp').addEventListener('click', () => { closeMenu(); showSheet('helpSheet'
 $('miAbout').addEventListener('click', () => { closeMenu(); showSheet('aboutSheet'); });
 $('shareRules').addEventListener('click', (e) => { e.preventDefault(); showSheet('aboutSheet'); setTimeout(() => $('rules').scrollIntoView({ block: 'center' }), 350); });
 $('miShares').addEventListener('click', () => { closeMenu(); paintShares(); showSheet('sharesSheet'); });
-$('miNew').addEventListener('click', () => { closeMenu(); if (!brush) newSheet(); });
 
 /* ---------- 用紙 (toolbar) and 新しい紙 (top bar) menus ---------- */
 // each paper's shape at a fixed height (h px), so even the small ones read at icon size
@@ -765,11 +764,12 @@ function closePop() {
 document.addEventListener('pointerdown', (e) => { if (popOpen && !e.target.closest('#paperMenu,#newMenu,#paperBtn,#newBtn')) closePop(); }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && popOpen) { const b = popOpen.btn; closePop(); b.focus(); } });
 const paperItem = (p, label, checked) => `<button class="mi" role="${checked === null ? 'menuitem' : 'menuitemradio'}"${checked === null ? '' : ` aria-checked="${checked}"`} data-p="${p.id}"><span class="pvw">${PAPER_ICON(p, 24)}</span><span class="pl">${label}<small>${(p.w / 10).toFixed(1).replace(/\.0$/, '')}×${(p.h / 10).toFixed(1).replace(/\.0$/, '')} cm</small></span>${checked ? '<svg class="i ck" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</button>`;
+const NEW_ITEM = '<button class="mi danger" role="menuitem" data-new="1">新しい紙にする<svg class="i" viewBox="0 0 24 24"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/></svg></button>';
 $('paperBtn').addEventListener('click', (e) => {
   e.stopPropagation();
   if (popOpen && popOpen.btn.id === 'paperBtn') return closePop();
   openPop($('paperMenu'), $('paperBtn'), Object.values(PAPERS).map(p => paperItem(p, p.name, p.id === S.paper)).join('') +
-    '<div class="msep"></div><button class="mi danger" role="menuitem" data-new="1">新しい紙にする<svg class="i" viewBox="0 0 24 24"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/></svg></button>', true);
+    '<div class="msep"></div>' + NEW_ITEM, true);
 });
 $('paperMenu').addEventListener('click', (e) => {
   const b = e.target.closest('.mi'); if (!b) return; closePop();
@@ -779,9 +779,13 @@ $('paperMenu').addEventListener('click', (e) => {
 $('newBtn').addEventListener('click', (e) => {
   e.stopPropagation();
   if (popOpen && popOpen.btn.id === 'newBtn') return closePop();
-  openPop($('newMenu'), $('newBtn'), Object.values(PAPERS).map(p => paperItem(p, `${p.name}で始める`, null)).join(''), false);
+  openPop($('newMenu'), $('newBtn'), NEW_ITEM + '<div class="msep"></div>' + Object.values(PAPERS).map(p => paperItem(p, `${p.name}で始める`, null)).join(''), false);
 });
-$('newMenu').addEventListener('click', (e) => { const b = e.target.closest('.mi'); if (!b) return; closePop(); startPaper(b.dataset.p); });
+$('newMenu').addEventListener('click', (e) => {
+  const b = e.target.closest('.mi'); if (!b) return; closePop();
+  if (b.dataset.new) { if (!brush) newSheet(); return; }
+  startPaper(b.dataset.p);
+});
 paintPaperBtn();
 
 /* ---------- sheets ---------- */
