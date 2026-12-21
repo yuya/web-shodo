@@ -3,6 +3,7 @@ window.__kz = {
   tlPack: () => tlPack(),
   makeTimelapse: (f) => makeTimelapse(f),
   shareText: (u) => shareText(u),
+  inkBox: (c) => inkBox(c),
   freeze(v) { frozen = v; if (!v) kick(); },
   render() { eng.render(viewUniforms(), 0); },
   set(o) { Object.assign(S, o); eng.params = simParams(); eng.setVertical(S.vertical); },

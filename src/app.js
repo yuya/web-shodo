@@ -1065,14 +1065,19 @@ document.querySelectorAll('.keepDays').forEach(e => { e.textContent = SHARE_DAYS
 // the part of the sheet that has ink (or the seal) on it, with a margin; the whole sheet if it's nearly full
 function inkBox(work) {
   const W = work.width, H = work.height, d = work.getContext('2d').getImageData(0, 0, W, H).data;
-  let x0 = W, y0 = H, x1 = -1, y1 = -1, st = Math.max(1, Math.round(Math.min(W, H) / 400));
+  const st = Math.max(1, Math.round(Math.min(W, H) / 400)), cols = new Float64Array(W), rows = new Float64Array(H);
   // paper brightness from the corners' neighbourhood
   const lum = (i) => d[i] * 0.3 + d[i + 1] * 0.55 + d[i + 2] * 0.15, ref = lum(((H >> 3) * W + (W >> 3)) * 4);
+  let tot = 0;
   for (let y = 0; y < H; y += st) for (let x = 0; x < W; x += st) {
-    const i = (y * W + x) * 4, r = d[i], g = d[i + 1];
-    if (lum(i) < ref - 40 || r - g > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const i = (y * W + x) * 4;
+    if (lum(i) < ref - 40 || d[i] - d[i + 1] > 60) { cols[x]++; rows[y]++; tot++; }
   }
-  if (x1 < 0) return { x: 0, y: 0, w: W, h: H };
+  if (!tot) return { x: 0, y: 0, w: W, h: H };
+  // the box that holds nearly all the ink: stray drops and specks far off (a fraction of a percent of it)
+  // don't stretch it, so the writing sits in the middle of the card the way it does on the sheet
+  const cut = (a, n) => { const k = tot * 0.004; let s = 0, lo = 0, hi = n - 1; while (lo < n && (s += a[lo]) <= k) lo++; s = 0; while (hi > 0 && (s += a[hi]) <= k) hi--; return [lo, hi]; };
+  let [x0, x1] = cut(cols, W), [y0, y1] = cut(rows, H);
   const m = Math.max(x1 - x0, y1 - y0) * 0.12 + Math.min(W, H) * 0.03;
   x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(W, x1 + m); y1 = Math.min(H, y1 + m);
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
