@@ -92,6 +92,9 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 body.play .nav,body.play #dock,body.play .mini{display:none!important}
 .playfin{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;opacity:0;pointer-events:none}
 body.play .stage{background:transparent}
+/* inside the work page's frame there is no status bar to clear: some in-app browsers (X, LINE) still report
+   a safe-area inset to the frame, which pushed the sheet down and squashed it */
+body.play .app{padding:0}
 .mi:disabled{opacity:.35;cursor:default}.mi.main:disabled{font-weight:400}
 .ib:disabled{color:var(--label-3);cursor:default;transform:none;background:none}
 .ib svg{width:23px;height:23px}
