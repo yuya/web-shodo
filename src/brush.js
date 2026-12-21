@@ -22,7 +22,7 @@ class Brush {
   constructor(eng, c, x, y, t, pr, area) {
     this.e = eng; this.c = c;
     this.pts = [{ x, y, t, p: pr }];
-    this.press = 0.35; this.lean = 1; this.rampFrom = null; this.ramp = 0; this.anc = [x, y]; this.hold = 0; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
+    this.press = 0.35; this.lean = 1; this.rampFrom = null; this.ramp = 0; this.anc = [x, y]; this.start = [x, y]; this.hold = 0; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
     this.k = 0; this.tProc = t; this.t0 = t;
     this.pos = [x, y]; this.p = 0; this.v = 0; this.vmm = 0; this.L = c.load0 ?? 1; this.arc = 0; this.still = 0;
     this.rPrev = c.R * c.tip; this.dPrev = 0; this.dir = [0.8, 0.6]; this.angPrev = null;
@@ -209,6 +209,17 @@ class Brush {
     b[o + 12] = this.arc; b[o + 13] = 0; b[o + 14] = this.p; b[o + 15] = this.still;
     this.n++;
   }
+  // a pressed-in-place tapered capsule from (x0, y0) radius r0 to (x1, y1) radius r1
+  _taper(x0, y0, r0, x1, y1, r1) {
+    const c = this.c, a = Math.atan2(y1 - y0, x1 - x0);
+    if (this.n >= 1024) this._flush();
+    const o = this.n * 16, b = this.buf;
+    b[o] = x0; b[o + 1] = y0; b[o + 2] = x1; b[o + 3] = y1;
+    b[o + 4] = r0; b[o + 5] = r1; b[o + 6] = -0.03; b[o + 7] = c.flow * 0.1;
+    b[o + 8] = 0; b[o + 9] = 0; b[o + 10] = a; b[o + 11] = a;
+    b[o + 12] = this.arc; b[o + 13] = 0; b[o + 14] = this.p; b[o + 15] = this.still;
+    this.n++;
+  }
   _flush() {
     if (this.n) { this.e.stamp(this.buf, this.n); this.n = 0; }
     if (this.sn) { this.e.splat(this.sbuf, this.sn); this.sn = 0; }
@@ -267,6 +278,7 @@ class Brush {
     const sp = Math.hypot(vx, vy), spCss = sp / c.simPerCss;
     const dt = 1 / 240;
     // 払い補助 (option): a gentler flick still counts as はらい, and the tail runs longer and tapers slower
+    let stopped = false;
     const H = c.harai ? { thr: 90, T: 0.2, vk: 0.09, pk: 0.05 } : { thr: 150, T: 0.12, vk: 0.05, pk: 0.024 };
     const rdEnd = c.harai && sp > 0 ? rightDown(vx / sp, vy / sp) : 0;
     if (rdEnd > 0.5 && spCss > H.thr * 0.6 && pts.length > 2) {
@@ -301,14 +313,20 @@ class Brush {
       this._splatter(ux, uy, spCss, this.pos[0], this.pos[1], 1);
     } else {
       // 止め: the brush lifts straight up
+      stopped = true;
       let p = this.p; const p0 = Math.max(p, 0.05);
       for (let i = 0; i < 9; i++) { p *= 0.72; this._sub(this.pos[0], this.pos[1], dt, -1, { p, prog: 1 - p / p0 }); }
     }
     // 点: the brush was pressed and lifted without travelling (ご's dots, 心's dots). The resting footprint
     // alone is a thin slanted capsule; a real dab spreads into a plump oval along the same slant.
+    const base = Math.max(this.ext || 0, c.R * 0.5 * (0.6 + 0.4 * this.press)); // the footprint's reach while pressed
     if (this.arc < c.R * 0.6) {
-      const base = Math.max(this.ext || 0, c.R * 0.5 * (0.6 + 0.4 * this.press)); // the footprint's reach while pressed
       this._dab(this.anc[0], this.anc[1], base * 0.74, base * 0.26);
+    } else if (stopped && this.arc < c.R * 6) {
+      // a short stroke that stops (ス's last stroke, 濁点, the dots of 心): a brush gives a plump teardrop,
+      // narrower where it lands and full where it rests, not the uneven run of footprints it leaves alone
+      const [sx, sy] = this.start, [ex, ey] = this.pos;
+      this._taper(sx, sy, base * 0.42, ex, ey, base * 0.9);
     }
     if (c.fxPlay) this._fxDue(true);
     this._flush();
