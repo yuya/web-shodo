@@ -451,24 +451,32 @@ function paintPreview() {
 }
 
 /* font list: each row shows the お手本 text in that face */
-function sampleText() { const t = Array.from((S.guide.text || '').replace(/\s+/g, '')); return (t.length ? t : ['永']).slice(0, 4); }
+function sampleText() { const t = Array.from((S.guide.text || '').replace(/\s+/g, '')); return (t.length ? t : ['永']).slice(0, 8); } // 8: about what a phone's row holds
 async function paintFontList() {
   const el = $('gFontList'); if (!el || !(openSheet && openSheet.id === 'guideSheet')) return;
-  const chars = sampleText(), keys = Object.keys(GFONTS).filter(fontReady);
+  const chars = sampleText(), more = Array.from((S.guide.text || '').replace(/\s+/g, '')).length > chars.length ? '…' : '', keys = Object.keys(GFONTS).filter(fontReady);
   const esc = (c) => c.replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
   const rows = await Promise.all(keys.map(async (key) => {
     const f = GFONTS[key];
     let sample;
     if (f.server) {
       const gl = await serverGlyphs(f.server, chars, 128);
-      sample = `<span class="fs fimg" aria-hidden="true">` + chars.map((c) => gl[c] ? `<img src="${gl[c].src}" alt="">` : `<span class="miss" style="font-family:'${GFONTS.kaisho.family}',serif">${esc(c)}</span>`).join('') + '</span>';
+      sample = `<span class="fs fimg" aria-hidden="true">` + chars.map((c) => gl[c] ? `<img src="${gl[c].src}" alt="">` : `<span class="miss" style="font-family:'${GFONTS.kaisho.family}',serif">${esc(c)}</span>`).join('') + more + '</span>';
     } else {
       ensureFont(key);
-      sample = `<span class="fs" style="font-family:'${f.family}',serif;font-weight:${f.w || 400}" aria-hidden="true">${esc(chars.join(''))}</span>`;
+      sample = `<span class="fs" style="font-family:'${f.family}',serif;font-weight:${f.w || 400}" aria-hidden="true">${esc(chars.join('')) + more}</span>`;
     }
     return `<button role="radio" aria-checked="${S.guide.font === key || (!fontReady(S.guide.font) && key === 'kaisho')}" data-v="${key}"><span class="fl">${f.label}</span>${sample}</button>`;
   }));
-  if (openSheet && openSheet.id === 'guideSheet') el.innerHTML = rows.join('');
+  if (!(openSheet && openSheet.id === 'guideSheet')) return;
+  el.innerHTML = rows.join('');
+  const fit = () => el.querySelectorAll('.fs').forEach((s) => { // a long text shrinks to fit its row
+    s.style.fontSize = ''; const w = s.clientWidth, need = s.scrollWidth;
+    if (w && need > w) s.style.fontSize = Math.max(16, Math.floor(34 * w / need * 0.98)) + 'px';
+  });
+  fit();
+  el.querySelectorAll('.fimg img').forEach((i) => { if (!i.complete) i.addEventListener('load', fit, { once: true }); });
+  if (document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(fit);
 }
 
 /* ---------- frame loop ---------- */

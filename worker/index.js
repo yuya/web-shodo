@@ -10,6 +10,7 @@ import * as adminFont from '../functions/api/admin/font.js';
 import * as shareDelete from '../functions/api/share-delete.js';
 import * as report from '../functions/api/report.js';
 import * as adminReports from '../functions/api/admin/reports.js';
+import { notFoundPage } from '../functions/_notfound.js';
 
 const ROUTES = [
   [/^\/api\/health$/, health],
@@ -33,6 +34,8 @@ export default {
       if (!fn) return new Response('Method not allowed', { status: 405 });
       return fn({ request, env, params: m.groups || {}, waitUntil: (p) => ctx.waitUntil(p) });
     }
-    return env.ASSETS.fetch(request);
+    const res = await env.ASSETS.fetch(request);
+    // a mistyped address opened in a browser gets a real page; missing files stay a bare 404
+    return res.status === 404 && (request.headers.get('accept') || '').includes('text/html') ? notFoundPage() : res;
   },
 };

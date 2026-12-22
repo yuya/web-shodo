@@ -2,6 +2,7 @@
 // og:image here; people see the work and a button to write their own.
 
 import { logoSvg } from '../_logo.js';
+import { notFoundPage } from '../_notfound.js';
 import { expired, expiresAt, shareDays } from '../_retention.js';
 import { findShare } from '../_store.js';
 
@@ -198,9 +199,4 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig" class="wait"
   });
 }
 
-function notFound(msg = 'この作品は見つかりませんでした。') {
-  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>見つかりません</title><p style="font-family:sans-serif;padding:24px;line-height:1.6">${msg}<br><a href="/">Web書道で書いてみる</a></p>`, {
-    status: 404,
-    headers: { 'content-type': 'text/html; charset=utf-8' },
-  });
-}
+const notFound = (msg = 'この作品は見つかりませんでした。') => notFoundPage(msg);
