@@ -183,19 +183,7 @@ function layout() {
 function placePaper() {
   if (!eng || !eng.kind) return;
   const k = eng.kind, m = PLAY_ID ? 0 : view.sw < 600 ? 14 : 28; // replay: the sheet fills its frame
-  let fit = Math.max(0.1, Math.min((view.sw - 2 * m) / k.w, (view.sh - 2 * m) / k.h));
-  view.cy = view.sh / 2;
-  // the inkstone (墨を継ぐ) sits off the sheet at its lower right: beside a narrow sheet, else in a strip below it
-  const b = $('dipBtn');
-  $('toast').style.bottom = '';
-  if (!b.hidden && !PLAY_ID) {
-    const SW = 78, SH = 50, side = (view.sw - k.w * fit) / 2 >= SW + 8;
-    if (!side) { fit = Math.max(0.1, Math.min(fit, (view.sh - m - SH - 10) / k.h)); view.cy = Math.max(m + k.h * fit / 2, Math.min(view.sh / 2, view.sh - SH - 8 - k.h * fit / 2)); }
-    const right = view.sw / 2 + k.w * fit / 2, low = view.cy + k.h * fit / 2;
-    b.classList.toggle('side', side);
-    if (!side) $('toast').style.bottom = (view.sh - low + 10) + 'px'; // messages stay clear of the stone
-    b.style.left = (side ? right + 8 : right) + 'px'; b.style.top = (side ? low : low + 6) + 'px';
-  }
+  const fit = Math.max(0.1, Math.min((view.sw - 2 * m) / k.w, (view.sh - 2 * m) / k.h));
   const s = fit * view.z;
   // replay: exactly the frame, which the work's page sizes to the finished image, so the sheet fills it
   // edge to edge like the still (any difference in shape is a fraction of a percent)
@@ -203,7 +191,7 @@ function placePaper() {
   if (view.z <= 1.001) { view.px = 0; view.py = 0; }
   const lx = Math.max(0, (w - view.sw) / 2 + 60), ly = Math.max(0, (h - view.sh) / 2 + 60);
   view.px = clamp(view.px, -lx, lx); view.py = clamp(view.py, -ly, ly);
-  view.rect = { x: view.sw / 2 + view.px - w / 2, y: view.cy + view.py - h / 2, w, h, s, fit };
+  view.rect = { x: view.sw / 2 + view.px - w / 2, y: view.sh / 2 + view.py - h / 2, w, h, s, fit };
   $('fitBtn').hidden = view.z <= 1.01;
   needDraw = true; kick();
   miniBox();
@@ -670,7 +658,7 @@ function moveGesture() {
   if (g.travel < 8 && performance.now() - g.t < 250) return;
   view.z = clamp(g.z0 * (ptrs.size >= 2 ? spread() / g.d0 : 1), 1, 8);
   const s = view.rect.fit * view.z, w = eng.kind.w * s, h = eng.kind.h * s;
-  view.px = mx - g.u[0] * s + w / 2 - view.sw / 2; view.py = my - g.u[1] * s + h / 2 - view.cy;
+  view.px = mx - g.u[0] * s + w / 2 - view.sw / 2; view.py = my - g.u[1] * s + h / 2 - view.sh / 2;
   placePaper();
 }
 function endGesture() {
@@ -687,7 +675,7 @@ canvas.addEventListener('wheel', (e) => {
     const u = [(mx - view.rect.x) / view.rect.s, (my - view.rect.y) / view.rect.s];
     view.z = clamp(view.z * Math.exp(-e.deltaY * 0.01), 1, 8);
     const s = view.rect.fit * view.z;
-    view.px = mx - u[0] * s + eng.kind.w * s / 2 - view.sw / 2; view.py = my - u[1] * s + eng.kind.h * s / 2 - view.cy;
+    view.px = mx - u[0] * s + eng.kind.w * s / 2 - view.sw / 2; view.py = my - u[1] * s + eng.kind.h * s / 2 - view.sh / 2;
   } else if (view.z > 1) { view.px -= e.deltaX; view.py -= e.deltaY; }
   placePaper();
 }, { passive: false });
@@ -959,11 +947,11 @@ const nbToggles = NB_KEYS.map(k => toggle('nb_' + k, () => S.nb[k], v => { S.nb[
 const nbAll = (v) => { NB_KEYS.forEach(k => { S.nb[k] = v; $('nb_' + k).setAttribute('aria-checked', v); }); save(); nbPaint(); };
 $('nbOn').addEventListener('click', () => nbAll(true)); $('nbOff').addEventListener('click', () => nbAll(false));
 function paintDip() {
-  const nb = nbOf(S), b = $('dipBtn'), off = !(nb && nb.ink), was = b.hidden; b.hidden = off;
+  const nb = nbOf(S), b = $('dipBtn'), off = !(nb && nb.ink); b.hidden = off;
   // the ink in the stone draws back toward its well (海) as the brush runs out
   $('dipInk').style.transform = `translateX(${(-(1 - dip.L) * 40).toFixed(1)}px)`; b.classList.toggle('low', dip.L < 0.3);
+  b.style.setProperty('--l', Math.round(dip.L * 100) + '%');
   b.setAttribute('aria-label', `墨を継ぐ（残り${Math.round(dip.L * 100)}%）`);
-  if (was !== off) placePaper();
 }
 $('dipBtn').addEventListener('click', () => { if (brush) return; dip.L = 1; dipNote(); paintDip(); });
 nbPaint();

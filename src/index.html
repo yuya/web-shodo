@@ -125,10 +125,13 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .pill::before{content:"";position:absolute;inset:-4px}
 .ftoast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);z-index:45;transform:translate(-50%,-8px);margin:0;width:max-content;max-width:calc(100% - 32px);border-radius:16px;padding:10px 16px;font:700 15px/1.45 var(--font);text-align:center;opacity:0;pointer-events:none;transition:opacity .25s,transform .3s var(--ease)}
 .ftoast.on{opacity:1;transform:translate(-50%,0)}
-.dip{position:absolute;transform:translateX(-100%);display:flex;align-items:center;gap:9px;min-height:44px;border:0;padding:0;background:none;color:var(--label-2);font:700 12px/1.2 var(--font);white-space:nowrap}
-.dip[hidden]{display:none}.dip::before{content:"";position:absolute;inset:-4px -8px}
-.dip svg{display:block;width:66px;height:44px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));transition:transform .15s}.dip:active svg{transform:scale(.94)}
-.dip.side{transform:translateY(-100%);flex-direction:column-reverse;gap:5px}.dip.low{color:var(--accent-text)}
+.dip{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;padding:0;margin-right:4px;background:none;color:var(--label-2);font:700 11px/1.1 var(--font);white-space:nowrap}
+.dip[hidden]{display:none}.dip::before{content:"";position:absolute;inset:-6px -8px -6px -6px}
+.dipr{display:flex;align-items:center;gap:6px}
+.dip svg{display:block;width:38px;height:58px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));transition:transform .15s}.dip:active svg{transform:scale(.94)}
+.dip i{position:relative;width:6px;height:52px;border-radius:3px;background:rgba(127,127,127,.3);overflow:hidden}
+.dip i::after{content:"";position:absolute;left:0;right:0;bottom:0;height:var(--l,100%);border-radius:3px;background:var(--label);transition:height .45s var(--ease)}
+.dip.low{color:var(--accent-text)}.dip.low i::after{background:var(--accent)}
 #dipInk{transition:transform .45s var(--ease)}
 .nbl{flex:1!important;min-width:0}.nbl small{display:block;margin-top:3px;font-size:12px;line-height:1.35;color:var(--label-2)}
 .nbb{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
@@ -139,17 +142,6 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
   <main class="stage" id="stage">
     <canvas id="ink" tabindex="0" role="img" aria-label="半紙。指やペンで文字を書けます"></canvas>
     <button class="pill glass" id="fitBtn" hidden>全体を表示</button>
-    <button class="dip" id="dipBtn" hidden><span>墨を継ぐ</span><svg viewBox="0 0 64 42" aria-hidden="true">
-      <defs><linearGradient id="dipS" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#777b80"/><stop offset=".5" stop-color="#565a5f"/><stop offset="1" stop-color="#3f4247"/></linearGradient>
-      <linearGradient id="dipL" x1="0" y1="0" x2="1" y2="0"><stop offset=".2" stop-color="#33363a"/><stop offset=".45" stop-color="#53575c"/><stop offset="1" stop-color="#6b6f74"/></linearGradient>
-      <clipPath id="dipC"><path d="M17 5.500C8 5.500 5.500 12 5.500 21S8 36.500 17 36.500H51C56 36.500 58 34 58 30V12C58 8 56 5.500 51 5.500Z"/></clipPath></defs>
-      <path d="M8 1.500C20 .6 44 .8 57 1.500C61 1.800 62.600 4 62.700 8C63 17 63 26 62.600 34.500C62.400 38.500 61 40.300 57 40.500C42 41.300 21 41.300 8 40.600C3.500 40.300 1.700 38.500 1.500 34C1 26 1 16 1.500 8C1.700 3.700 3.500 1.800 8 1.500Z" fill="url(#dipS)"/>
-      <path d="M8 2.300C20 1.400 44 1.600 57 2.300" fill="none" stroke="#b4b8bc" stroke-opacity=".7" stroke-width=".9" stroke-linecap="round"/>
-      <g clip-path="url(#dipC)"><rect width="64" height="42" fill="url(#dipL)"/><path d="M0 0H17C24 8 24 34 17 42H0Z" fill="#1c1e21" fill-opacity=".75"/>
-        <g id="dipInk"><path d="M-10 0H51C56 7 47 13 50 20S56 33 51 42H-10Z" fill="#050607"/><path d="M13 10C19 8.600 27 8.600 34 9.300" stroke="#fff" stroke-opacity=".45" stroke-width="1.700" stroke-linecap="round" fill="none"/></g></g>
-      <path d="M17 5.500C8 5.500 5.500 12 5.500 21S8 36.500 17 36.500H51C56 36.500 58 34 58 30V12C58 8 56 5.500 51 5.500Z" fill="none" stroke="#17181a" stroke-opacity=".55" stroke-width="1"/>
-      <path d="M12 37.600H53" stroke="#a5a9ad" stroke-opacity=".45" stroke-width=".8" stroke-linecap="round"/>
-    </svg></button>
     <div class="mini" id="mini" aria-hidden="true"><canvas id="miniC"></canvas><i id="miniV"></i></div>
     <p class="toast glass" id="toast" role="status" aria-live="polite"></p>
   </main>
@@ -189,6 +181,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .bzones{position:relative;height:16px;margin:0 16px 2px;font:400 12px/16px var(--font);color:var(--label-2)}
 .bzones span{position:absolute;transform:translateX(-50%);white-space:nowrap}
 .bzones span.on{font-weight:700;color:var(--accent-text,var(--label))}
+@media (max-width:374px){.bsz:has(.dip:not([hidden])) .bdot{display:none}.bsz:has(.dip:not([hidden])) .bzones span{font-size:11px}}
 @media (min-width:900px){.dock{flex-direction:row;align-items:center;width:auto;max-width:calc(100% - 32px);gap:10px;padding:6px 8px 6px 6px}.dock .bsz{width:440px}.inks{-webkit-mask-image:none;mask-image:none}}
 </style>
   <footer class="dock glass" id="dock">
@@ -199,6 +192,17 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
         <div class="brail"><div class="bticks" id="bTicks" aria-hidden="true"></div><input type="range" id="bSize" aria-label="筆の太さ"></div>
         <div class="bzones" id="bZones" aria-hidden="true"></div>
       </div>
+      <button class="dip" id="dipBtn" hidden><span class="dipr"><svg viewBox="0 0 42 64" aria-hidden="true"><g transform="matrix(0 1 1 0 0 0)">
+        <defs><linearGradient id="dipS" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#777b80"/><stop offset=".5" stop-color="#565a5f"/><stop offset="1" stop-color="#3f4247"/></linearGradient>
+        <linearGradient id="dipL" x1="0" y1="0" x2="1" y2="0"><stop offset=".2" stop-color="#33363a"/><stop offset=".45" stop-color="#53575c"/><stop offset="1" stop-color="#6b6f74"/></linearGradient>
+        <clipPath id="dipC"><path d="M17 5.500C8 5.500 5.500 12 5.500 21S8 36.500 17 36.500H51C56 36.500 58 34 58 30V12C58 8 56 5.500 51 5.500Z"/></clipPath></defs>
+        <path d="M8 1.500C20 .6 44 .8 57 1.500C61 1.800 62.600 4 62.700 8C63 17 63 26 62.600 34.500C62.400 38.500 61 40.300 57 40.500C42 41.300 21 41.300 8 40.600C3.500 40.300 1.700 38.500 1.500 34C1 26 1 16 1.500 8C1.700 3.700 3.500 1.800 8 1.500Z" fill="url(#dipS)"/>
+        <path d="M8 2.300C20 1.400 44 1.600 57 2.300" fill="none" stroke="#b4b8bc" stroke-opacity=".7" stroke-width=".9" stroke-linecap="round"/>
+        <g clip-path="url(#dipC)"><rect width="64" height="42" fill="url(#dipL)"/><path d="M0 0H17C24 8 24 34 17 42H0Z" fill="#1c1e21" fill-opacity=".75"/>
+          <g id="dipInk"><path d="M-10 0H51C56 7 47 13 50 20S56 33 51 42H-10Z" fill="#050607"/><path d="M13 10C19 8.600 27 8.600 34 9.300" stroke="#fff" stroke-opacity=".45" stroke-width="1.700" stroke-linecap="round" fill="none"/></g></g>
+        <path d="M17 5.500C8 5.500 5.500 12 5.500 21S8 36.500 17 36.500H51C56 36.500 58 34 58 30V12C58 8 56 5.500 51 5.500Z" fill="none" stroke="#17181a" stroke-opacity=".55" stroke-width="1"/>
+        <path d="M12 37.600H53" stroke="#a5a9ad" stroke-opacity=".45" stroke-width=".8" stroke-linecap="round"/>
+      </g></svg><i></i></span><span>墨を継ぐ</span></button>
     </div>
     <div class="row2">
       <div class="inks" id="inks" role="radiogroup" aria-label="墨の色"></div>
