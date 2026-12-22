@@ -457,7 +457,7 @@ class InkEngine {
     this.cur = 0; this.simTime = 0;
     this.activeUntil = new Float64Array(this.nT); this.wasActive = new Uint8Array(this.nT);
     this.mark = new Uint8Array(this.nT);
-    this.records = []; this.redoStack = []; this.rec = null;
+    this.records = []; this.redoStack = []; this.held = []; this.rec = null;
     this.pages = []; this.freeSlots = []; this.slotsUsed = 0;
     this.maxSlots = Math.max(this.nT * 3, Math.floor((opts.undoMB || 96) * 1048576 / (TS * TS * 16)));
     this.grid = null; this.drips = [];
@@ -484,6 +484,7 @@ class InkEngine {
     let s = this._alloc();
     while (s < 0) {
       if (this.redoStack.length) this._dropRecord(this.redoStack.shift());
+      else if (this.held.length) this._dropRecord(this.held.shift());
       else if (this.records.length > 1) this._dropRecord(this.records.shift());
       else return -1;
       s = this._alloc();
@@ -551,11 +552,13 @@ class InkEngine {
     return dst;
   }
   beginRecord() {
-    for (const r of this.redoStack) this._dropRecord(r);
-    this.redoStack = [];
+    // the redo steps are only set aside: a finger landing first in a three-finger tap (やり直し) starts a
+    // stroke that is then cancelled, and must not cost them. Finishing the stroke lets them go.
+    this._dropHeld(); this.held = this.redoStack; this.redoStack = [];
     this.rec = { tiles: new Map(), act: new Map() };
     this.records.push(this.rec);
   }
+  _dropHeld() { for (const r of this.held || []) this._dropRecord(r); this.held = []; }
   canUndo() { return this.records.length > 0; }
   canRedo() { return this.redoStack.length > 0; }
   undo() {
@@ -577,6 +580,7 @@ class InkEngine {
     this._tileJobs([...r.tiles].filter(([, s]) => s >= 0), false);
     for (const [t, rem] of r.act) { this.activeUntil[t] = this.simTime + rem; this.wasActive[t] = rem > 0 ? 1 : 0; }
     this._dropRecord(r);
+    if (this.held && this.held.length) { this.redoStack = this.held; this.held = []; }
     this.rec = this.records[this.records.length - 1] || null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbC); gl.viewport(0, 0, this.W, this.H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     this.inStroke = false; this.drips.length = 0;
@@ -592,7 +596,7 @@ class InkEngine {
     this.dirty = true;
   }
   clearSheet() {
-    this.beginRecord();
+    this.beginRecord(); this._dropHeld();
     const all = []; for (let t = 0; t < this.nT; t++) all.push(t);
     this._ensureSaved(all);
     const gl = this.gl;
@@ -686,6 +690,7 @@ class InkEngine {
   }
   endStroke() {
     if (!this.inStroke) return;
+    this._dropHeld();
     const gl = this.gl, b = this.sBox;
     if (b[2] > b[0]) {
       const tiles = []; this._boxTiles(b[0], b[1], b[2], b[3], tiles, 0);

@@ -183,7 +183,19 @@ function layout() {
 function placePaper() {
   if (!eng || !eng.kind) return;
   const k = eng.kind, m = PLAY_ID ? 0 : view.sw < 600 ? 14 : 28; // replay: the sheet fills its frame
-  const fit = Math.max(0.1, Math.min((view.sw - 2 * m) / k.w, (view.sh - 2 * m) / k.h));
+  let fit = Math.max(0.1, Math.min((view.sw - 2 * m) / k.w, (view.sh - 2 * m) / k.h));
+  view.cy = view.sh / 2;
+  // the inkstone (墨を継ぐ) sits off the sheet at its lower right: beside a narrow sheet, else in a strip below it
+  const b = $('dipBtn');
+  $('toast').style.bottom = '';
+  if (!b.hidden && !PLAY_ID) {
+    const SW = 78, SH = 50, side = (view.sw - k.w * fit) / 2 >= SW + 8;
+    if (!side) { fit = Math.max(0.1, Math.min(fit, (view.sh - m - SH - 10) / k.h)); view.cy = Math.max(m + k.h * fit / 2, Math.min(view.sh / 2, view.sh - SH - 8 - k.h * fit / 2)); }
+    const right = view.sw / 2 + k.w * fit / 2, low = view.cy + k.h * fit / 2;
+    b.classList.toggle('side', side);
+    if (!side) $('toast').style.bottom = (view.sh - low + 10) + 'px'; // messages stay clear of the stone
+    b.style.left = (side ? right + 8 : right) + 'px'; b.style.top = (side ? low : low + 6) + 'px';
+  }
   const s = fit * view.z;
   // replay: exactly the frame, which the work's page sizes to the finished image, so the sheet fills it
   // edge to edge like the still (any difference in shape is a fraction of a percent)
@@ -191,7 +203,7 @@ function placePaper() {
   if (view.z <= 1.001) { view.px = 0; view.py = 0; }
   const lx = Math.max(0, (w - view.sw) / 2 + 60), ly = Math.max(0, (h - view.sh) / 2 + 60);
   view.px = clamp(view.px, -lx, lx); view.py = clamp(view.py, -ly, ly);
-  view.rect = { x: view.sw / 2 + view.px - w / 2, y: view.sh / 2 + view.py - h / 2, w, h, s, fit };
+  view.rect = { x: view.sw / 2 + view.px - w / 2, y: view.cy + view.py - h / 2, w, h, s, fit };
   $('fitBtn').hidden = view.z <= 1.01;
   needDraw = true; kick();
   miniBox();
@@ -590,7 +602,7 @@ function endStroke(t) {
   tlEnd(t);
   if (S.feel.hud) { clearTimeout(endStroke.hudT); endStroke.hudT = setTimeout(() => { if (!brush) $('hud').hidden = true; }, 1500); }
   brush.end(t);
-  if (brush.nb && brush.nb.ink) { dip.L = clamp(brush.L + 0.015, 0.05, 1); paintDip(); }
+  if (brush.nb && brush.nb.ink) { dip.L = clamp(brush.L + 0.015, 0.05, 1); dipNote(); paintDip(); }
   brush = null; strokeId = null; sheetChanged = true; miniStale = true; inked = true; paintInkUI();
   updateUndo(); kick();
 }
@@ -658,14 +670,14 @@ function moveGesture() {
   if (g.travel < 8 && performance.now() - g.t < 250) return;
   view.z = clamp(g.z0 * (ptrs.size >= 2 ? spread() / g.d0 : 1), 1, 8);
   const s = view.rect.fit * view.z, w = eng.kind.w * s, h = eng.kind.h * s;
-  view.px = mx - g.u[0] * s + w / 2 - view.sw / 2; view.py = my - g.u[1] * s + h / 2 - view.sh / 2;
+  view.px = mx - g.u[0] * s + w / 2 - view.sw / 2; view.py = my - g.u[1] * s + h / 2 - view.cy;
   placePaper();
 }
 function endGesture() {
   const g = gesture; gesture = null;
   if (g.travel < 10 && performance.now() - g.t < 350) {
-    if (g.count >= 3) { if (eng.redo()) { toast('やり直しました'); updateUndo(); kick(); } }
-    else if (g.count === 2) { if (eng.undo()) { toast('一画取り消しました'); updateUndo(); kick(); } }
+    if (g.count >= 3) { if (doRedo()) toast('やり直しました'); }
+    else if (g.count === 2) { if (doUndo()) toast('一画取り消しました'); }
   }
 }
 canvas.addEventListener('wheel', (e) => {
@@ -675,7 +687,7 @@ canvas.addEventListener('wheel', (e) => {
     const u = [(mx - view.rect.x) / view.rect.s, (my - view.rect.y) / view.rect.s];
     view.z = clamp(view.z * Math.exp(-e.deltaY * 0.01), 1, 8);
     const s = view.rect.fit * view.z;
-    view.px = mx - u[0] * s + eng.kind.w * s / 2 - view.sw / 2; view.py = my - u[1] * s + eng.kind.h * s / 2 - view.sh / 2;
+    view.px = mx - u[0] * s + eng.kind.w * s / 2 - view.sw / 2; view.py = my - u[1] * s + eng.kind.h * s / 2 - view.cy;
   } else if (view.z > 1) { view.px -= e.deltaX; view.py -= e.deltaY; }
   placePaper();
 }, { passive: false });
@@ -699,8 +711,16 @@ function checkInkSoon() {
     inked = any; paintInkUI();
   }, 60);
 }
-function doUndo() { if (brush) return; if (eng.undo()) { tlUndo(); sheetChanged = true; miniStale = true; updateUndo(); checkInkSoon(); kick(); } }
-function doRedo() { if (brush) return; if (eng.redo()) { tlRedo(); sheetChanged = true; miniStale = true; updateUndo(); checkInkSoon(); kick(); } }
+// 墨の量 goes back and forth with the strokes: undo gives the ink there was before that stroke, redo what
+// there was next (a refill in between included)
+function dipBack() { const r = tl.recs[tl.pos], L = r && (r.clear ? r.load : r.s.load); if (typeof L === 'number') { dip.L = L; paintDip(); } }
+function dipForth() {
+  const d = tl.recs[tl.pos - 1], n = tl.recs[tl.pos], nl = n && (n.clear ? n.load : n.s.load), L = typeof nl === 'number' ? nl : d && d.after;
+  if (typeof L === 'number') { dip.L = L; paintDip(); }
+}
+const dipNote = () => { const r = tl.recs[tl.pos - 1]; if (r) r.after = dip.L; };
+function doUndo() { if (brush || !eng.undo()) return false; { tlUndo(); dipBack(); sheetChanged = true; miniStale = true; updateUndo(); checkInkSoon(); kick(); } return true; }
+function doRedo() { if (brush || !eng.redo()) return false; { tlRedo(); dipForth(); sheetChanged = true; miniStale = true; updateUndo(); checkInkSoon(); kick(); } return true; }
 $('undoBtn').addEventListener('click', doUndo);
 $('redoBtn').addEventListener('click', doRedo);
 document.addEventListener('keydown', (e) => {
@@ -939,11 +959,13 @@ const nbToggles = NB_KEYS.map(k => toggle('nb_' + k, () => S.nb[k], v => { S.nb[
 const nbAll = (v) => { NB_KEYS.forEach(k => { S.nb[k] = v; $('nb_' + k).setAttribute('aria-checked', v); }); save(); nbPaint(); };
 $('nbOn').addEventListener('click', () => nbAll(true)); $('nbOff').addEventListener('click', () => nbAll(false));
 function paintDip() {
-  const nb = nbOf(S), b = $('dipBtn'); b.hidden = !(nb && nb.ink);
-  b.style.setProperty('--l', Math.round(dip.L * 100) + '%'); b.classList.toggle('low', dip.L < 0.3);
+  const nb = nbOf(S), b = $('dipBtn'), off = !(nb && nb.ink), was = b.hidden; b.hidden = off;
+  // the ink in the stone draws back toward its well (海) as the brush runs out
+  $('dipInk').style.transform = `translateX(${(-(1 - dip.L) * 40).toFixed(1)}px)`; b.classList.toggle('low', dip.L < 0.3);
   b.setAttribute('aria-label', `墨を継ぐ（残り${Math.round(dip.L * 100)}%）`);
+  if (was !== off) placePaper();
 }
-$('dipBtn').addEventListener('click', () => { dip.L = 1; paintDip(); });
+$('dipBtn').addEventListener('click', () => { if (brush) return; dip.L = 1; dipNote(); paintDip(); });
 nbPaint();
 toggle('fHud', () => S.feel.hud, v => { S.feel.hud = v; save(); if (!v) $('hud').hidden = true; });
 segment('sStab', [['off', 'なし'], ['low', '弱'], ['mid', '中'], ['high', '強']], () => S.stab || 'off', v => { S.stab = v; save(); });
@@ -970,7 +992,7 @@ const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + ' 
 const PAPER_PX = 44 / Math.max(...Object.values(PAPERS).map(p => p.h));
 const paperLabel = (p) => `<span class="pv${p.border ? ' gold' : ''}" style="width:${(p.w * PAPER_PX).toFixed(1)}px;height:${(p.h * PAPER_PX).toFixed(1)}px" aria-hidden="true"></span><span class="pn">${p.name}</span><span class="pd">${(p.w / 10).toFixed(1).replace(/\.0$/, '')}×${(p.h / 10).toFixed(1).replace(/\.0$/, '')} cm</span>`;
 // 新しい紙: the same paper again (undo brings the work back) or another paper (it can't come back)
-function newSheet() { dip.L = 1; paintDip(); setSheetShare(null); eng.clearSheet(); tlClear(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); }
+function newSheet() { setSheetShare(null); eng.clearSheet(); tlClear(dip.L); dip.L = 1; dipNote(); paintDip(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); }
 async function startPaper(v, { ask = true } = {}) {
   if (brush) return;
   const has = eng && eng.canUndo(), same = v === S.paper;
@@ -980,7 +1002,7 @@ async function startPaper(v, { ask = true } = {}) {
     if (!ok) { paintPaper(); return; }
   }
   if (same) { if (has) newSheet(); return; }
-  S.paper = v; save(); setSheetShare(null); setupPaper(); tlReset(); inked = false; paintInkUI(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); paintPaperBtn();
+  dip.L = 1; paintDip(); S.paper = v; save(); setSheetShare(null); setupPaper(); tlReset(); inked = false; paintInkUI(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); paintPaperBtn();
 }
 const paintPaper = segment('sPaper', Object.values(PAPERS).map(p => [p.id, paperLabel(p)]), () => S.paper, v => { if (v !== S.paper) startPaper(v); });
 paperNote();
@@ -1409,7 +1431,7 @@ async function restoreSheet() {
     if (eng.canUndo() || brush) return; // already writing: don't paint over it
     eng.restore(bmp); if (bmp.close) bmp.close(); checkInkSoon();
     // 書き順: carry on the saved record; without one, the restored sheet is where the time-lapse starts
-    if (v.tl && Array.isArray(v.tl.recs)) { tl.recs = v.tl.recs; tl.pos = v.tl.recs.length; tl.base = v.tl.base || null; }
+    if (v.tl && Array.isArray(v.tl.recs)) { tl.recs = v.tl.recs; tl.pos = v.tl.recs.length; tl.base = v.tl.base || null; const r = tl.recs[tl.pos - 1]; if (r && typeof r.after === 'number') { dip.L = r.after; paintDip(); } }
     else { tlReset(); tl.base = v.blob; }
     needDraw = true; kick();
   } catch (e) { /* nothing saved, or unreadable */ }

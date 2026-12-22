@@ -29,7 +29,7 @@ function tlPush(rec) { tl.recs.length = tl.pos; tl.recs.push(rec); tl.pos = tl.r
 const tlCancel = () => { tl.cur = null; };
 const tlUndo = () => { if (tl.pos > 0) tl.pos--; };
 const tlRedo = () => { if (tl.pos < tl.recs.length) tl.pos++; };
-const tlClear = () => tlPush({ clear: true });
+const tlClear = (load) => tlPush({ clear: true, load }); // load: the ink left before the new sheet
 const tlReset = () => { tl.recs = []; tl.pos = 0; tl.base = null; tl.cur = null; };
 const tlLive = () => tl.recs.slice(0, tl.pos);
 const tlHasStrokes = () => tlLive().some(r => !r.clear);
