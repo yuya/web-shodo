@@ -5,7 +5,9 @@
    The list follows undo / redo / 新しい紙 so the replay shows exactly what is on the paper. */
 const TL_KEYS = ['paper', 'bstep', 'ink', 'custom', 'density', 'amount', 'bleed', 'kasure', 'splatter', 'drops', 'vertical', 'harai', 'feel'];
 const tl = { recs: [], pos: 0, base: null, cur: null };
-const tlSettings = () => { const o = {}; for (const k of TL_KEYS) o[k] = typeof S[k] === 'object' && S[k] ? Object.assign({}, S[k]) : S[k]; return o; };
+const tlSettings = () => { const o = {}; for (const k of TL_KEYS) o[k] = typeof S[k] === 'object' && S[k] ? Object.assign({}, S[k]) : S[k];
+  const nb = nbOf(S); if (nb) { o.nb = Object.assign({}, nb); if (nb.ink) o.load = dip.L; } // the new brush, with the ink it had left
+  return o; };
 
 function tlBegin(b, pen, sx, sy, t0, pr, area) {
   const ppm = eng.ppm, rec = { s: tlSettings(), pen, cpm: view.rect.w / eng.kind.w, sd: b.c && b.c.seed, fx: [], ev: [['b', sx / ppm, sy / ppm, 0, pr, area || 0]] };
@@ -14,6 +16,7 @@ function tlBegin(b, pen, sx, sy, t0, pr, area) {
   const add = b.add.bind(b), touch = b.touchSize.bind(b);
   b.add = (x, y, t, p) => { rec.ev.push(['a', x / ppm, y / ppm, t - t0, p]); return add(x, y, t, p); };
   b.touchSize = (d) => { rec.ev.push(['s', d]); return touch(d); };
+  if (b.tilt) { const tilt = b.tilt.bind(b); b.tilt = (k, az) => { rec.ev.push(['k', k, az]); return tilt(k, az); }; }
   rec.t0 = t0;
 }
 function tlEnd(t) {
@@ -72,14 +75,14 @@ async function renderTimelapse({ fps, maxSec = 6, hold = 1, maxSide = 480, onFra
       if (r.sd != null) cfg.seed = r.sd; // same かすれ pattern …
       if (Array.isArray(r.fx)) cfg.fxPlay = r.fx; // … and the same drops and splashes as on the sheet
       const ev = r.ev, b0 = ev[0];
-      const B = new Brush(E, cfg, b0[1] * E.ppm, b0[2] * E.ppm, T0, b0[4], b0[5]);
+      const B = makeBrush(E, cfg, b0[1] * E.ppm, b0[2] * E.ppm, T0, b0[4], b0[5]);
       let ei = 1, local = 0, ended = false;
       const pause = i < recs.length - 1 ? GAP : 0;
       while (!ended || local < dur + pause) {
         if (!ended) {
-          while (ei < ev.length && ev[ei][0] !== 'e' && (ev[ei][0] === 's' || ev[ei][3] / 1000 <= local)) {
+          while (ei < ev.length && ev[ei][0] !== 'e' && (ev[ei][0] === 's' || ev[ei][0] === 'k' || ev[ei][3] / 1000 <= local)) {
             const e = ev[ei++];
-            if (e[0] === 'a') B.add(e[1] * E.ppm, e[2] * E.ppm, T0 + e[3], e[4]); else B.touchSize(e[1]);
+            if (e[0] === 'a') B.add(e[1] * E.ppm, e[2] * E.ppm, T0 + e[3], e[4]); else if (e[0] === 's') B.touchSize(e[1]); else if (B.tilt) B.tilt(e[1], e[2]);
           }
           B.update(T0 + local * 1000, false);
           if (ei < ev.length && ev[ei][0] === 'e' && ev[ei][1] / 1000 <= local) { B.end(T0 + ev[ei][1]); ended = true; }

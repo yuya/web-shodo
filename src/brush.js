@@ -28,7 +28,7 @@ class Brush {
     this.rPrev = c.R * c.tip; this.dPrev = 0; this.dir = [0.8, 0.6]; this.angPrev = null;
     this.buf = new Float32Array(16 * 1024); this.n = 0;
     this.sbuf = new Float32Array(16 * 128); this.sn = 0;
-    eng.beginStroke({ A: c.A, dens: c.dens, wet: c.wet, wk: c.wk, tau: c.tau, lanes: c.lanes, rough: c.rough, aniso: c.aniso, angle: c.angle, seed: c.seed });
+    eng.beginStroke({ A: c.A, dens: c.dens, wet: c.wet, wk: c.wk, tau: c.tau, lanes: c.lanes, rough: c.rough, aniso: c.aniso, angle: c.angle, seed: c.seed, kasNew: !!(c.nb && c.nb.kasure) });
     // a replay re-plays the recorded drops and splashes (c.fxPlay) instead of rolling new ones
     this.fxi = 0;
     if (!c.fxPlay && c.dropChance > 0 && c.rand() < c.dropChance) this._drop();

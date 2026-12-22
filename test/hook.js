@@ -4,6 +4,7 @@ window.__kz = {
   makeTimelapse: (f) => makeTimelapse(f),
   shareText: (u) => shareText(u),
   inkBox: (c) => inkBox(c),
+  dip, nbSet(o) { S.brushV = o ? 'new' : 'old'; if (o) for (const k of NB_KEYS) S.nb[k] = o === true ? true : !!o[k]; paintDip(); applySim(); },
   freeze(v) { frozen = v; if (!v) kick(); },
   render() { eng.render(viewUniforms(), 0); },
   set(o) { Object.assign(S, o); eng.params = simParams(); eng.setVertical(S.vertical); },
@@ -15,7 +16,7 @@ window.__kz = {
   stabStroke(pts, mode) {
     const T0 = 1e7 + Math.random() * 1e5, P = (p) => toSim(p[0], p[1]);
     const [sx, sy] = P(pts[0]);
-    brush = new Brush(eng, strokeCfg(false), sx, sy, T0, -1, 0);
+    brush = makeBrush(eng, strokeCfg(false), sx, sy, T0, -1, 0);
     const tau = STAB_TAU[mode] || 0;
     stab = tau ? { x: sx, y: sy, tx: sx, ty: sy, t: T0, tau, pr: -1, raw: [[sx, sy, T0]] } : null;
     let k = 1; const tEnd = pts[pts.length - 1][2];
@@ -33,7 +34,7 @@ window.__kz = {
     if (opt.cfg) Object.assign(cfg, opt.cfg);
     const P = (p) => toSim(p[0], p[1]);
     const [sx, sy] = P(pts[0]);
-    const b = new Brush(eng, cfg, sx, sy, T0 + pts[0][2], opt.pen ? (pts[0][3] ?? 0.5) : -1);
+    const b = makeBrush(eng, cfg, sx, sy, T0 + pts[0][2], opt.pen ? (pts[0][3] ?? 0.5) : -1);
     let k = 1;
     const tEnd = tUp ?? pts[pts.length - 1][2];
     for (let tv = pts[0][2]; tv <= tEnd; tv += 1000 / 60) {
@@ -43,6 +44,7 @@ window.__kz = {
     }
     while (k < pts.length) { const [x, y] = P(pts[k]); b.add(x, y, T0 + pts[k][2], -1); k++; }
     b.end(T0 + tEnd + (opt.hold || 0));
+    if (b.nb && b.nb.ink) dip.L = clamp(b.L + 0.015, 0.05, 1);
     updateUndo();
   },
 };
@@ -66,7 +68,7 @@ window.__kz.probe = (cx, cy, r) => {
 window.__kz.dwellTest = (cx, cy, ms) => {
   // a stationary press; returns W.a profile over time
   const T0 = 2e7, [sx, sy] = toSim(cx, cy), cfg = strokeCfg(false);
-  const b = new Brush(eng, cfg, sx, sy, T0, -1); const res = [];
+  const b = makeBrush(eng, cfg, sx, sy, T0, -1); const res = [];
   for (let tv = 0; tv <= ms; tv += 1000 / 60) { b.update(T0 + tv, false); eng.step(rand, scratch); if (Math.round(tv) % 200 < 17) res.push([Math.round(tv), window.__kz.probe(cx, cy, 30).W.filter((_, i) => i % 5 === 0).map(v => v[1])]); }
   b.end(T0 + ms + 100);
   return { R: cfg.R, res };

@@ -125,6 +125,10 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .pill::before{content:"";position:absolute;inset:-4px}
 .ftoast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);z-index:45;transform:translate(-50%,-8px);margin:0;width:max-content;max-width:calc(100% - 32px);border-radius:16px;padding:10px 16px;font:700 15px/1.45 var(--font);text-align:center;opacity:0;pointer-events:none;transition:opacity .25s,transform .3s var(--ease)}
 .ftoast.on{opacity:1;transform:translate(-50%,0)}
+.dip{flex:none;display:flex;align-items:center;gap:7px;min-height:52px;border:0;border-radius:16px;padding:0 11px;background:var(--fill-2);color:var(--label);font:700 12px/1.25 var(--font);text-align:left}
+.dip[hidden]{display:none}.dip i{width:7px;height:32px;border-radius:4px;background:linear-gradient(to top,var(--label) var(--l,100%),rgba(127,127,127,.35) 0)}.dip.low i{background:linear-gradient(to top,var(--accent) var(--l,100%),rgba(127,127,127,.35) 0)}
+.nbl{flex:1!important;min-width:0}.nbl small{display:block;margin-top:3px;font-size:12px;line-height:1.35;color:var(--label-2)}
+.nbb{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .toast{position:absolute;left:50%;bottom:12px;transform:translate(-50%,8px);margin:0;width:max-content;max-width:calc(100% - 32px);border-radius:16px;padding:10px 16px;font:400 15px/1.45 var(--font);text-align:center;opacity:0;pointer-events:none;transition:opacity .3s,transform .3s var(--ease)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .fail{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--label-2)}
@@ -181,6 +185,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
         <div class="brail"><div class="bticks" id="bTicks" aria-hidden="true"></div><input type="range" id="bSize" aria-label="筆の太さ"></div>
         <div class="bzones" id="bZones" aria-hidden="true"></div>
       </div>
+      <button class="dip" id="dipBtn" hidden><i></i><span>墨を<br>継ぐ</span></button>
     </div>
     <div class="row2">
       <div class="inks" id="inks" role="radiogroup" aria-label="墨の色"></div>
@@ -386,6 +391,11 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <button class="btn sec reset" id="sReset">墨と筆を初期設定に戻す</button>
     <p class="foot">用紙はそのままです（変えると作品が消えるため）。</p>
     <div id="devFeel" hidden>
+    <p class="gh">描き方（開発用）</p>
+    <div class="grp"><div class="r"><span id="sBrushVL">筆</span><div class="seg sm" id="sBrushV" role="radiogroup" aria-labelledby="sBrushVL"></div></div></div>
+    <p class="foot">切り替えは次の一画から効きます。旧型は、いま公開中の筆です。</p>
+    <div id="nbBox" hidden><div id="nbList"></div>
+    <div class="nbb"><button class="btn sec" id="nbOn">すべてオン</button><button class="btn sec" id="nbOff">すべてオフ</button></div></div>
     <p class="gh">手触り調整（開発用）</p>
     <div class="grp">
       <div class="r"><label for="fPreset">プリセット</label><select class="sel" id="fPreset">
@@ -403,7 +413,6 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       <div class="r"><label for="fLean">書き出し・溜めの角張り <b class="fv" id="fLeanV"></b></label><div class="sl"><span>丸い</span><input type="range" id="fLean" min="0" max="1" step="0.05"><span>角張る</span></div></div>
       <div class="r"><label for="fInDep">書き出しの墨の乗り <b class="fv" id="fInDepV"></b></label><div class="sl"><span>薄い</span><input type="range" id="fInDep" min="0" max="6" step="0.5"><span>濃い</span></div></div>
       <div class="r"><label for="fRKeep">右払いの胴の太さ <b class="fv" id="fRKeepV"></b></label><div class="sl"><span>細る</span><input type="range" id="fRKeep" min="0" max="1" step="0.05"><span>保つ</span></div></div>
-      <div class="r"><label for="fRLen">右払いの刃の長さ <b class="fv" id="fRLenV"></b></label><div class="sl"><span>短い</span><input type="range" id="fRLen" min="0.08" max="0.45" step="0.01"><span>長い</span></div></div>
       <div class="r"><label for="fRTurn">右払いの先の返り <b class="fv" id="fRTurnV"></b></label><div class="sl"><span>まっすぐ</span><input type="range" id="fRTurn" min="0" max="0.6" step="0.02"><span>水平へ</span></div></div>
       <div class="r"><span id="fHudL">書いている速さを表示</span><button class="sw2" role="switch" id="fHud" aria-labelledby="fHudL"></button></div>
     </div>

@@ -115,7 +115,7 @@ void main(){
 const FS_STAMP = GLH + GLHASH + `
 in vec2 vQ; flat in vec4 vA; flat in vec4 vB; flat in vec4 vC; flat in vec4 vE;
 uniform sampler2D uP,uWp; uniform vec2 uSim; uniform mat2 uM; uniform vec2 uE1; uniform vec2 uAx;
-uniform float uLanes,uSeed,uTau,uRough,uMode,uWK,uWmax; uniform vec3 uWet;
+uniform float uLanes,uSeed,uTau,uRough,uMode,uWK,uWmax,uKas; uniform vec3 uWet;
 out vec4 o;
 void main(){
   vec2 q=vQ,p0=vA.xy,p1=vA.zw;
@@ -156,6 +156,17 @@ void main(){
   float dry=mix(vC.x,vC.y,sm);
   float th=dry*(0.6+0.4*u*u)+dry*dry*0.25-0.12+smoothstep(0.78,1.0,abs(u))*(0.22+0.5*dry);
   float gate=smoothstep(th-0.035,th+0.035,n*0.82+P.b*0.18);
+  if(uKas>0.5){
+    // かすれ (new brush): hairs gather and split as they go, drag in patches, and skip over the paper's grain
+    float s=arc/uRough, g=(u*0.5+0.5)*uLanes*0.8;
+    g+=(vn(s*0.013+uSeed*2.3)-0.5)*3.0+(vn(s*0.045+u*1.7+uSeed*6.1)-0.5)*1.6;
+    float hair=vn(g+uSeed*11.0)*0.5+vn(g*2.3+(vn(s*0.09+uSeed)-0.5)*1.4+uSeed*4.7)*0.32+vn(g*5.7+s*0.02+uSeed*2.9)*0.18;
+    float patch_=vn(s*0.05+u*1.3+uSeed*8.0)*0.6+vn(s*0.16+u*2.6+uSeed*5.0)*0.4;
+    float grain=clamp(P.r*0.9+P.b*0.35+(P.g-0.5)*0.4,0.0,1.0);
+    float m=clamp((hair*0.52+patch_*0.2+grain*0.28-0.5)*2.1+0.5,0.0,1.0);
+    float t2=dry*(0.72+0.3*u*u)+dry*dry*0.22-0.13+smoothstep(0.8,1.0,abs(u))*0.55*dry;
+    gate=smoothstep(t2-0.07,t2+0.07,m);
+  }
   float aa=clamp((1.0-rho)*Rm+0.5,0.0,1.0);
   if(uMode<0.5){
     float prof=1.0-0.5*smoothstep(0.55,1.0,rho);
@@ -218,7 +229,7 @@ const FS_COMP = GLH + GLHASH + `
 uniform sampler2D uW,uD,uC,uP,uG,uS;
 uniform vec2 uCanvas,uSim; uniform vec4 uRect;
 uniform vec3 uStrokeA,uPaper,uBg,uGuideTint;
-uniform float uGuide,uGrid,uShadow,uMode,uBorder,uDark,uSeal;
+uniform float uGuide,uGrid,uShadow,uMode,uBorder,uDark,uSeal,uUnify,uMatte;
 out vec4 o;
 vec3 srgb(vec3 c){c=clamp(c,0.0,1.0);return mix(c*12.92,1.055*pow(c,vec3(1.0/2.4))-0.055,step(0.0031308,c));}
 void main(){
@@ -253,6 +264,8 @@ void main(){
     A+=uStrokeA*texture(uC,uv).r;
     wet=Wv.a;
   }
+  // 重なり (new): thick ink is one black however many strokes lie on it; thin ink (淡墨) still layers
+  if(uUnify>0.5){ float m=max(A.r,max(A.g,A.b)); if(m>2.2) A*=(2.2+4.6*(1.0-exp(-(m-2.2)*0.95)))/m; }
   vec3 c=paper*exp(-A);
   float dens=clamp((A.r+A.g+A.b)/9.0,0.0,1.0);
   c+=uPaper*((P.b-0.5)*0.012+(P.r-0.3)*0.008)*dens;
@@ -264,7 +277,7 @@ void main(){
     vec3 n=normalize(vec3((hl-hr)*2.2,(hu-hd)*2.2,1.0));
     vec3 hv=normalize(normalize(vec3(-0.42,-0.58,0.7))+vec3(0.0,0.0,1.0));
     float sp=pow(max(dot(n,hv),0.0),48.0)*smoothstep(0.03,0.32,wet);
-    c+=vec3(0.36)*sp+vec3(0.03)*smoothstep(0.08,0.7,wet)*dens;
+    c+=(vec3(0.36)*sp+vec3(0.03)*smoothstep(0.08,0.7,wet)*dens)*(1.0-uMatte);
   }
   // 落款: the seal is pressed last, in vermilion paste that takes the paper's grain; ink under it shows through
   if(uSeal>0.5){
@@ -656,7 +669,7 @@ class InkEngine {
     gl.bindVertexArray(this.vSeg);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.segBuf);
     gl.bufferData(gl.ARRAY_BUFFER, segs.subarray(0, n * 16), gl.STREAM_DRAW);
-    const u = { uSim: [this.W, this.H], uPad: st.rough * 1.5 + 2, uAniso: st.aniso, uM: { m: M }, uE1: [c, s], uAx: [sa, sb], uLanes: st.lanes, uSeed: st.seed, uTau: st.tau, uRough: st.rough, uWK: st.wk, uWmax: this.params.wmax || 2.3, uWet: st.wet, uMode: 0 };
+    const u = { uSim: [this.W, this.H], uPad: st.rough * 1.5 + 2, uAniso: st.aniso, uM: { m: M }, uE1: [c, s], uAx: [sa, sb], uLanes: st.lanes, uSeed: st.seed, uTau: st.tau, uRough: st.rough, uWK: st.wk, uWmax: this.params.wmax || 2.3, uWet: st.wet, uMode: 0, uKas: st.kasNew ? 1 : 0 };
     // pass 1: crisp coverage (screen blend keeps it ≤ 1)
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbC); gl.viewport(0, 0, this.W, this.H);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE_MINUS_DST_COLOR, gl.ONE);
@@ -882,7 +895,7 @@ class InkEngine {
     this._use(this.pComp, {
       uCanvas: mode ? [w, h] : [this.canvas.width, this.canvas.height], uSim: [this.W, this.H], uRect: mode ? [0, 0, w, h] : v.rect,
       uStrokeA: this.inStroke ? this.strokeA : [0, 0, 0], uPaper: this.kind.paperLin, uBg: v.bg, uGuideTint: v.guideTint,
-      uGuide: v.guide, uGrid: v.grid, uShadow: v.shadow, uMode: mode ? 1 : 0, uBorder: this.kind.border ? 1 : 0, uSeal: this.hasSeal,
+      uGuide: v.guide, uGrid: v.grid, uShadow: v.shadow, uMode: mode ? 1 : 0, uBorder: this.kind.border ? 1 : 0, uSeal: this.hasSeal, uUnify: this.params.unify ? 1 : 0, uMatte: this.params.matte ? 1 : 0,
     }, { uW: this.Wt[this.cur], uD: this.Dt[this.cur], uC: this.Ct, uP: this.Pt, uG: this.Gt, uS: this.St });
     gl.bindVertexArray(this.vFull);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

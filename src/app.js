@@ -60,7 +60,7 @@ const FEELS = {
   brisk: { thick: 15, fast: 400, min: 0.4, press: 1.0, wet: 0.7, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
   old: { thick: 40, fast: 1000, min: 0.36, press: 0.8, wet: 1.0, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
 };
-const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, FEELS.std), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '道', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false };
+const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, FEELS.std), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '道', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false, brushV: 'old', nb: Object.fromEntries(NB_KEYS.map(k => [k, true])) };
 
 const KEY = 'kakizome.v1';
 // ?play=<id>: replay a shared work's strokes (the 書いているところ on its page). Nothing is read from or
@@ -69,6 +69,7 @@ const PLAY_ID = (location.search.match(/[?&]play=([A-Za-z0-9]{10})(?:&|$)/) || [
 let S;
 try { S = PLAY_ID ? null : JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
 S = Object.assign({}, DEF, S || {});
+S.nb = Object.assign({}, DEF.nb, (S && S.nb) || {});
 S.guide = Object.assign({}, DEF.guide, (S && S.guide) || {});
 S.seal = Object.assign({}, DEF.seal, (S && S.seal) || {});
 if (!PAPERS[S.paper]) S.paper = 'hanshi';
@@ -120,6 +121,12 @@ function inkA(St = S) {
 }
 function swatchColor(A) { const p = PAPERS.hanshi.paperLin; return `rgb(${A.map((a, i) => linToSrgb(p[i] * Math.exp(-a * 0.82))).join(',')})`; }
 
+/* ---------- 新型の筆 (src/brush2.js) ---------- */
+// Being tried out: it can only be switched on with ?debug-mode. A recorded stroke carries its own switches
+// (none: written with the old brush), so a replay always uses the brush the work was written with.
+const nbOf = (St) => St === S ? (DEBUG && S.brushV === 'new' ? S.nb : null) : (St.nb || null);
+const dip = { L: 1 }; // 墨の減り: how much ink the brush has left, carried from stroke to stroke
+
 /* ---------- engine parameters ---------- */
 // St/E: settings and engine (the time-lapse replays with a stroke's own settings on its own small engine)
 function simParams(St = S, E = eng) {
@@ -130,12 +137,13 @@ function simParams(St = S, E = eng) {
     dampGain: 1.6, dampDecay: 0.16, glue: 0.0015, glueTint: [0.22, 0.3, 0.55], grav: 0.012,
     settle: 3.8, margin: Math.ceil((2 + 10 * b) * E.ppm / TS), spreadRate: (2 + 4 * b) * E.ppm, wmax: 2.3,
     dripThr: 1.75, gridAbs: 0.009, dripVol: 1.0, dripSpeed: 24, dripLoss: 0.5, wetK: 0.6,
+    unify: !!(nbOf(St) || {}).kuro, matte: !!(nbOf(St) || {}).teri,
   };
 }
 /* the footprint is round (aniso 1): the width doesn't depend on which way the stroke goes */
 function strokeCfg(pen, St = S, E = eng, simPerCss = E.W / view.rect.w) {
   const B = brushAt(St.bstep), Rmm = B.R;
-  const A = inkA(St), dens = 0.1 + 0.9 * Math.pow(St.density, 1.35), dilute = 1 + 0.9 * (1 - St.density);
+  const A = inkA(St), dens = 0.1 + 0.9 * Math.pow(St.density, 1.35), dilute = 1 + 0.9 * (1 - St.density), nb = nbOf(St);
   return {
     R: Rmm * E.ppm, tip: B.tip, aniso: 1, angle: 0.6, cap: B.cap * Rmm * Rmm * (0.7 + 2.3 * St.amount), // 多め ≈ a whole long stroke of 太筆 across the 半紙
     lanes: clamp(2 * Rmm * B.lanes, 6, 90), rough: (0.25 + 0.016 * Rmm) * E.ppm,
@@ -143,7 +151,7 @@ function strokeCfg(pen, St = S, E = eng, simPerCss = E.W / view.rect.w) {
     splat: St.splatter ? B.splat * (0.3 + 1.4 * St.amount) : 0,
     dropChance: St.drops ? B.drop * (0.03 + 0.07 * St.amount) : 0,
     A, dens, wet: A.map(v => v * dens * 0.6), wetK: 0.6, wk: 4.2, tau: 0.0018,
-    load0: clamp(0.42 + 0.95 * St.amount, 0.42, 1), harai: !!St.harai, feel: St.feel,
+    load0: nb && nb.ink ? (St === S ? dip.L : St.load ?? 1) : clamp(0.42 + 0.95 * St.amount, 0.42, 1), nb, harai: !!St.harai, feel: St.feel,
     ppm: E.ppm, simPerCss, pen, rand, seed: rand() * 100,
   };
 }
@@ -551,12 +559,25 @@ function stabFinish(t) {
   } else stabAdvance(stab.t + stab.tau * 4000); // settle onto it
   return stab.t;
 }
+// Apple Pencil's angle: 0 at a normal writing slant (60° and up), 1 when it lies almost flat (17°)
+function penTilt(e) {
+  if (!brush || !brush.tilt || !brush.nb.tilt || e.pointerType !== 'pen') return;
+  let alt = e.altitudeAngle, az = e.azimuthAngle;
+  if (typeof alt !== 'number') { // browsers that only give tiltX / tiltY
+    const tx = Math.tan((e.tiltX || 0) * Math.PI / 180), ty = Math.tan((e.tiltY || 0) * Math.PI / 180);
+    alt = Math.atan(1 / Math.max(1e-6, Math.hypot(tx, ty))); az = Math.atan2(ty, tx);
+  }
+  const k = Math.round(clamp((1.05 - alt) / 0.75, 0, 1) * 50) / 50; az = Math.round((az || 0) * 20) / 20;
+  if (penTilt.b === brush && penTilt.k === k && penTilt.az === az) return;
+  Object.assign(penTilt, { b: brush, k, az }); brush.tilt(k, az);
+}
 function beginStroke(e) {
   const [cx, cy] = local(e), [sx, sy] = toSim(cx, cy);
   const pen = e.pointerType === 'pen', t0 = e.timeStamp || performance.now();
   const area0 = e.pointerType === 'touch' ? contact(e) : 0;
-  brush = new Brush(eng, strokeCfg(pen), sx, sy, t0, pen ? e.pressure : -1, area0);
+  brush = makeBrush(eng, strokeCfg(pen), sx, sy, t0, pen ? e.pressure : -1, area0);
   tlBegin(brush, pen, sx, sy, t0, pen ? e.pressure : -1, area0);
+  penTilt(e);
   const tau = STAB_TAU[S.stab] || 0;
   stab = tau ? { x: sx, y: sy, tx: sx, ty: sy, t: t0, tau, pr: pen ? e.pressure : -1, raw: [[sx, sy, t0]] } : null;
   strokeId = e.pointerId; strokeInfo = { t: performance.now(), x: cx, y: cy, moved: 0 };
@@ -568,7 +589,9 @@ function endStroke(t) {
   if (stab) { t = stabFinish(t); stab = null; }
   tlEnd(t);
   if (S.feel.hud) { clearTimeout(endStroke.hudT); endStroke.hudT = setTimeout(() => { if (!brush) $('hud').hidden = true; }, 1500); }
-  brush.end(t); brush = null; strokeId = null; sheetChanged = true; miniStale = true; inked = true; paintInkUI();
+  brush.end(t);
+  if (brush.nb && brush.nb.ink) { dip.L = clamp(brush.L + 0.015, 0.05, 1); paintDip(); }
+  brush = null; strokeId = null; sheetChanged = true; miniStale = true; inked = true; paintInkUI();
   updateUndo(); kick();
 }
 function cancelStroke() {
@@ -602,6 +625,7 @@ canvas.addEventListener('pointermove', (e) => {
       let t = ev.timeStamp || e.timeStamp;
       if (evs.length > 1 && evs[0].timeStamp === evs[evs.length - 1].timeStamp) t = lastT0 + (e.timeStamp - lastT0) * (i + 1) / evs.length;
       if (ev.pointerType === 'touch') brush.touchSize(contact(ev));
+      penTilt(ev);
       stabFeed(sx, sy, t, ev.pointerType === 'pen' ? ev.pressure : -1);
     });
     strokeInfo.moved = Math.max(strokeInfo.moved, Math.hypot(x - strokeInfo.x, y - strokeInfo.y));
@@ -892,7 +916,7 @@ slider('sBleed', () => S.bleed, v => { S.bleed = v; save(); applySim(); });
 /* 手触り調整（開発用） */
 const pct = v => `${Math.round(v * 100)}%`;
 const FEEL_KEYS = [['fThick', 'thick', v => `${v} mm/秒`], ['fFast', 'fast', v => `${v} mm/秒`], ['fMin', 'min', pct], ['fPress', 'press', v => `${(+v).toFixed(1)} 秒`], ['fWet', 'wet', pct],
-  ['fLean', 'lean', pct], ['fInDep', 'inDep', v => `×${(1 + +v).toFixed(1)}`], ['fRKeep', 'rKeep', pct], ['fRLen', 'rLen', v => `${(+v).toFixed(2)} 秒`], ['fRTurn', 'rTurn', v => `${Math.round(v * 57)}°`]];
+  ['fLean', 'lean', pct], ['fInDep', 'inDep', v => `×${(1 + +v).toFixed(1)}`], ['fRKeep', 'rKeep', pct], ['fRTurn', 'rTurn', v => `${Math.round(v * 57)}°`]];
 const feelPaints = [];
 const paintFeelValues = () => FEEL_KEYS.forEach(([id, k, f]) => { $(id + 'V').textContent = f(S.feel[k]); });
 FEEL_KEYS.forEach(([id, k]) => feelPaints.push(slider(id, () => S.feel[k], v => { S.feel[k] = v; S.feel.preset = 'custom'; $('fPreset').value = 'custom'; paintFeelValues(); save(); })));
@@ -904,6 +928,23 @@ $('fPreset').addEventListener('change', (e) => {
   feelPaints.forEach(p => p()); paintFeelValues(); save();
 });
 paintFeelValues();
+/* 描き方: 旧型 / 新型, and each of the new brush's points on its own switch */
+const NB_UI = [['最優先', [['tome', '止めの形', '丸い玉をやめ、斜めの角で止まる'], ['range', '太い細いの幅', '速さで線の太さがもっと変わる'], ['ink', '墨が減っていく', '画をまたいで墨が減り、「墨を継ぐ」で戻る']]],
+  ['形', [['harai', '左払い・はねの先', '速さで先の長さと細さが変わる'], ['migi', '右払い', '角ばらず、なめらかに抜ける'], ['kado', '転折の肩', '折れる所を角ばらせる'], ['iri', '書き始め', '離れた点・針・首のくびれをなくす']]],
+  ['墨の味', [['kasure', 'かすれ', '毛が割れ、紙の目に引っかかる'], ['kuro', '重なりの黒', '濃墨の重なりを一つの黒にする（紙全体に効く）'], ['teri', '照りを消す', '濡れた灰色の光をなくす（紙全体に効く）'], ['tilt', 'ペンの傾き', '寝かせると太く、かすれる']]]];
+$('nbList').innerHTML = NB_UI.map(([h, L]) => `<p class="gh">${h}</p><div class="grp">` + L.map(([k, n, d]) => `<div class="r"><span id="nb_${k}L" class="nbl">${n}<small>${d}</small></span><button class="sw2" role="switch" id="nb_${k}" aria-labelledby="nb_${k}L"></button></div>`).join('') + '</div>').join('');
+const nbPaint = () => { $('nbBox').hidden = S.brushV !== 'new'; paintDip(); applySim(); needDraw = true; kick(); };
+segment('sBrushV', [['old', '旧型'], ['new', '新型']], () => S.brushV, v => { S.brushV = v; save(); nbPaint(); });
+const nbToggles = NB_KEYS.map(k => toggle('nb_' + k, () => S.nb[k], v => { S.nb[k] = v; save(); nbPaint(); }));
+const nbAll = (v) => { NB_KEYS.forEach(k => { S.nb[k] = v; $('nb_' + k).setAttribute('aria-checked', v); }); save(); nbPaint(); };
+$('nbOn').addEventListener('click', () => nbAll(true)); $('nbOff').addEventListener('click', () => nbAll(false));
+function paintDip() {
+  const nb = nbOf(S), b = $('dipBtn'); b.hidden = !(nb && nb.ink);
+  b.style.setProperty('--l', Math.round(dip.L * 100) + '%'); b.classList.toggle('low', dip.L < 0.3);
+  b.setAttribute('aria-label', `墨を継ぐ（残り${Math.round(dip.L * 100)}%）`);
+}
+$('dipBtn').addEventListener('click', () => { dip.L = 1; paintDip(); });
+nbPaint();
 toggle('fHud', () => S.feel.hud, v => { S.feel.hud = v; save(); if (!v) $('hud').hidden = true; });
 segment('sStab', [['off', 'なし'], ['low', '弱'], ['mid', '中'], ['high', '強']], () => S.stab || 'off', v => { S.stab = v; save(); });
 toggle('sHarai', () => S.harai, v => { S.harai = v; save(); });
@@ -929,7 +970,7 @@ const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + ' 
 const PAPER_PX = 44 / Math.max(...Object.values(PAPERS).map(p => p.h));
 const paperLabel = (p) => `<span class="pv${p.border ? ' gold' : ''}" style="width:${(p.w * PAPER_PX).toFixed(1)}px;height:${(p.h * PAPER_PX).toFixed(1)}px" aria-hidden="true"></span><span class="pn">${p.name}</span><span class="pd">${(p.w / 10).toFixed(1).replace(/\.0$/, '')}×${(p.h / 10).toFixed(1).replace(/\.0$/, '')} cm</span>`;
 // 新しい紙: the same paper again (undo brings the work back) or another paper (it can't come back)
-function newSheet() { setSheetShare(null); eng.clearSheet(); tlClear(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); }
+function newSheet() { dip.L = 1; paintDip(); setSheetShare(null); eng.clearSheet(); tlClear(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); }
 async function startPaper(v, { ask = true } = {}) {
   if (brush) return;
   const has = eng && eng.canUndo(), same = v === S.paper;
@@ -1391,6 +1432,7 @@ async function tlPack() {
       if (e[0] === 'b') { px = Math.round(e[1] * 20); py = Math.round(e[2] * 20); pt = 0; return ['b', px, py, Math.round((e[4] ?? -1) * 100), Math.round(e[5] || 0)]; }
       if (e[0] === 'a') { const x = Math.round(e[1] * 20), y = Math.round(e[2] * 20), t = Math.round(e[3]); const d = [x - px, y - py, t - pt, Math.round((e[4] ?? -1) * 100)]; px = x; py = y; pt = t; return d; }
       if (e[0] === 's') return ['s', Math.round(e[1])];
+      if (e[0] === 'k') return ['k', Math.round(e[1] * 100), Math.round(e[2] * 100)];
       return ['e', Math.round(e[1])];
     });
     const fx = Array.isArray(r.fx) && r.fx.length ? r.fx.map(e => [Math.round(e[0] * 20), Math.round(e[1] * 20), Math.round(e[2] * 20), Math.round(e[3] * 20), Math.round(e[4] * 100), Math.round(e[5] * 100), Math.round(e[6] * 100), e[7] | 0, Math.round(e[8] * 1000), Math.round(e[9]), Math.round((e[10] ?? 0.5) * 1000)]) : undefined;
@@ -1412,6 +1454,7 @@ function tlSettingsSafe(s0, paper) {
     kasure: num(s.kasure, 0, 1, DEF.kasure), splatter: !!s.splatter, drops: !!s.drops, vertical: !!s.vertical, harai: s.harai !== false,
     feel: { thick: num(f.thick, 1, 80, 8), fast: num(f.fast, 20, 3000, 250), min: num(f.min, 0.1, 1, 0.45), press: num(f.press, 0.1, 5, 1.6), wet: num(f.wet, 0, 2, 0.5), lean: num(f.lean, 0, 1, 0.85),
       inDep: num(f.inDep, 0, 8, 3), rKeep: num(f.rKeep, 0, 1, 0.7), rLen: num(f.rLen, 0.05, 0.6, 0.2), rTurn: num(f.rTurn, 0, 0.8, 0.22) },
+    ...(s.nb && typeof s.nb === 'object' ? { nb: Object.fromEntries(NB_KEYS.map(k => [k, s.nb[k] === true])), load: num(s.load, 0, 1, 1) } : {}),
   };
 }
 async function tlUnpack(blob) {
@@ -1429,6 +1472,7 @@ async function tlUnpack(blob) {
       if (!Array.isArray(e)) continue;
       if (e[0] === 'b') { x = num(e[1], -1e6, 1e6, 0); y = num(e[2], -1e6, 1e6, 0); t = 0; ev.push(['b', lim(x / 20, k.w), lim(y / 20, k.h), 0, num(e[3], -100, 100, -100) / 100, num(e[4], 0, 400, 0)]); }
       else if (e[0] === 's') ev.push(['s', num(e[1], 0, 400, 0)]);
+      else if (e[0] === 'k') ev.push(['k', num(e[1], 0, 100, 0) / 100, num(e[2], -700, 700, 0) / 100]);
       else if (e[0] === 'e') ev.push(['e', num(e[1], 0, 600000, t)]);
       else { x += num(e[0], -1e5, 1e5, 0); y += num(e[1], -1e5, 1e5, 0); t += num(e[2], 0, 60000, 16); ev.push(['a', lim(x / 20, k.w), lim(y / 20, k.h), t, num(e[3], -100, 100, -100) / 100]); }
     }
@@ -1534,14 +1578,14 @@ function playTick(now) {
     const cfg = strokeCfg(r.pen, r.s, eng, eng.ppm / r.cpm), b0 = ev[0];
     if (r.sd != null) cfg.seed = r.sd; // the same かすれ pattern as when it was written
     cfg.fxPlay = r.fx; // the same drops and splashes, no new random ones
-    play.B = new Brush(eng, cfg, b0[1] * eng.ppm, b0[2] * eng.ppm, T0, b0[4], b0[5]);
+    play.B = makeBrush(eng, cfg, b0[1] * eng.ppm, b0[2] * eng.ppm, T0, b0[4], b0[5]);
     play.ei = 1; play.local = 0;
   }
   play.local += dt;
   const B = play.B, ms = play.local * 1000;
-  while (play.ei < ev.length && ev[play.ei][0] !== 'e' && (ev[play.ei][0] === 's' || ev[play.ei][3] <= ms)) {
+  while (play.ei < ev.length && ev[play.ei][0] !== 'e' && (ev[play.ei][0] === 's' || ev[play.ei][0] === 'k' || ev[play.ei][3] <= ms)) {
     const e = ev[play.ei++];
-    if (e[0] === 'a') B.add(e[1] * eng.ppm, e[2] * eng.ppm, T0 + e[3], e[4]); else B.touchSize(e[1]);
+    if (e[0] === 'a') B.add(e[1] * eng.ppm, e[2] * eng.ppm, T0 + e[3], e[4]); else if (e[0] === 's') B.touchSize(e[1]); else if (B.tilt) B.tilt(e[1], e[2]);
   }
   B.update(T0 + ms, false);
   if (play.ei < ev.length && ev[play.ei][0] === 'e' && ev[play.ei][1] <= ms) {
