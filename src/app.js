@@ -56,7 +56,7 @@ const fontReady = (key) => !!GFONTS[key] && (!GFONTS[key].server || serverFonts.
    a はらい; 標準 gives the everyday width (≈80 %) at 30 mm/s and the full width at 8 mm/s and slower. */
 const FEELS = {
   slow: { thick: 5, fast: 200, min: 0.45, press: 2.0, wet: 0.4, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
-  std: { thick: 8, fast: 250, min: 0.45, press: 1.6, wet: 0.5, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
+  std: { thick: 8, fast: 250, min: 0.6, press: 2, wet: 0.5, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
   brisk: { thick: 15, fast: 400, min: 0.4, press: 1.0, wet: 0.7, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
   old: { thick: 40, fast: 1000, min: 0.36, press: 0.8, wet: 1.0, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
 };
@@ -88,6 +88,7 @@ if (!S.feel || typeof S.feel !== 'object') S.feel = Object.assign({}, DEF.feel);
 const DEBUG = /(?:^|[?&])debug(?:-mode)?(?:=(?!0|false)|&|$)/.test(location.search);
 for (const k of Object.keys(FEELS.std)) if (!(typeof S.feel[k] === 'number' && S.feel[k] >= 0)) S.feel[k] = FEELS.std[k];
 if (!DEBUG) Object.assign(S.feel, FEELS.std, { preset: 'std', hud: false });
+else if (FEELS[S.feel.preset]) Object.assign(S.feel, FEELS[S.feel.preset]); // a saved preset follows its current values
 if (PLAY_ID) { S.guide.show = false; S.tipsSeen = true; S.shareMotion = false; }
 if ((S.v || 1) < 2) { S.bstep = clamp(S.bstep - 1, 1, STEPS); S.harai = true; S.v = 2; }
 if (!GFONTS[S.guide.font]) S.guide.font = 'kaisho';

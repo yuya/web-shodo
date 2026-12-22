@@ -22,7 +22,7 @@ class Brush {
   constructor(eng, c, x, y, t, pr, area) {
     this.e = eng; this.c = c;
     this.pts = [{ x, y, t, p: pr }];
-    this.press = 0.35; this.lean = 1; this.rampFrom = null; this.ramp = 0; this.anc = [x, y]; this.start = [x, y]; this.hold = 0; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
+    this.press = 0.35; this.landed = true; this.anc = [x, y]; this.start = [x, y]; this.w = 0; this.body = 0; this.hold = 0; this.area0 = area > 0 ? area : 0; this.areaK = 1; this.areaN = area > 0 ? 1 : 0;
     this.k = 0; this.tProc = t; this.t0 = t;
     this.pos = [x, y]; this.p = 0; this.v = 0; this.vmm = 0; this.L = c.load0 ?? 1; this.arc = 0; this.still = 0;
     this.rPrev = c.R * c.tip; this.dPrev = 0; this.dir = [0.8, 0.6]; this.angPrev = null;
@@ -83,7 +83,7 @@ class Brush {
       // only a real corner: both legs long enough (a slow finger's jitter makes sharp angles between tiny
       // steps), and not again right after one — each extra footprint adds ink and water
       const legs = 0.3 * c.R;
-      if (la > legs && lb > legs && this.arc - (this.cornerArc ?? -1e9) > 1.5 * c.R && (ax * bx + ay * by) / (la * lb) < 0.5 && this.vmm < (c.feel ? c.feel.fast : 250) * 0.6) {
+      if (la > legs && lb > legs && this.arc > 2.5 * c.R && this.arc - (this.cornerArc ?? -1e9) > 1.5 * c.R && (ax * bx + ay * by) / (la * lb) < 0.5 && this.vmm < (c.feel ? c.feel.fast : 250) * 0.6) {
         this._foot(P1.x, P1.y, 0.85); this.cornerArc = this.arc;
       }
     }
@@ -107,7 +107,10 @@ class Brush {
     this.v += (vCss - this.v) * (1 - Math.exp(-dt / 0.03));
     const vMm = len / Math.max(dt, 1e-4) / c.ppm; // speed on the paper itself, mm/s
     this.vmm += (vMm - this.vmm) * (1 - Math.exp(-dt / 0.03));
-    const F = c.feel || { thick: 8, fast: 250, min: 0.45, press: 1.6, wet: 0.5 };
+    const F = c.feel || { thick: 8, fast: 250, min: 0.6, press: 2, wet: 0.5 };
+    // the hand moves at screen speed: on a sheet shown small (書初, zoomed out) the same gesture covers far
+    // more paper per second, and judging that as "fast" made every stroke thin in the middle with fat ends
+    const vThin = this.vmm * Math.pow(Math.min(1, c.ppm / c.simPerCss / 1.44), F.zoomK ?? 0.85);
     if (len > 1e-3) this.dir = [dx / len, dy / len];
     // stroke direction as an angle at each end of the segment: the start takes the previous
     // segment's direction, so neighbours agree where they meet and かすれ streaks run on unbroken
@@ -128,14 +131,14 @@ class Brush {
       if (c.pen && penP >= 0) pt = Math.pow(clamp(penP, 0, 1), 0.85) * (1 - 0.2 * smooth(300, 2000, this.v));
       else {
         // full width at F.thick mm/s and slower, thinnest (F.min) at F.fast and faster, eased on a log scale
-        const t = clamp(Math.log(Math.max(this.vmm, 0.1) / F.thick) / Math.log(F.fast / F.thick), 0, 1);
+        const t = clamp(Math.log(Math.max(vThin, 0.1) / F.thick) / Math.log(F.fast / F.thick), 0, 1);
         // 右払い keeps its body: heading down-right, speeding up thins it far less (the brush is pressed
         // into the sweep, not lifted), so it can end broad — 左払い still thins as before
         const rd = c.harai ? rightDown(this.dir[0], this.dir[1]) : 0;
         pt = 1 - (1 - F.min) * (1 - (F.rKeep ?? 0.7) * rd) * t * t * (3 - 2 * t);
       }
       pt += (1 - pt) * 0.6 * this.press; // a pressed-down brush doesn't thin out just because the hand speeds up
-      pt *= 0.16 + 0.84 * smooth(0, 95, this.tProc - this.t0);
+      pt *= 0.16 + 0.84 * smooth(0, F.inMs ?? 85, this.tProc - this.t0);
       this.p += (pt - this.p) * (1 - Math.exp(-dt / 0.028));
     }
     // 筆の傾き: a brush is held leaning, hairs pointing up and to the left, so where it lands (起筆) and
@@ -143,26 +146,27 @@ class Brush {
     // mark instead of a round blob. Only there — once the brush travels the footprint rounds again, so
     // a moving stroke's width doesn't depend on its direction.
     const leanMax = F.lean ?? 0.85;
-    // mid-stroke only a real 溜め (a deliberate stop) leans the brush again, not a brief hesitation
-    const leanAfter = this.arc < c.R * 2 ? 0.06 : 0.25;
-    if (this.hold > leanAfter) this.lean += (1 - this.lean) * (1 - Math.exp(-dt / (this.arc < c.R * 2 ? 0.2 : 0.4)));
-    else this.lean *= Math.exp(-len / (c.R * 1.4 + 1));
+    // only the landing leans (起筆), and only until the brush first leaves the spot: stamping it again at
+    // every place a slow finger pauses left a row of knobs on short strokes (濁点, ス's last one)
+    if (this.landed && Math.hypot(x1 - this.start[0], y1 - this.start[1]) > Math.max(2.5 * c.simPerCss, 0.12 * c.R)) this.landed = false;
     const pressK = (0.88 + 0.32 * this.press) * Math.pow(this.areaK, 0.8);
     const r0 = c.R * (c.tip * Math.min(1, this.p * 5) + (1 - c.tip) * Math.pow(this.p, 1.15)) * pressK;
-    // resting (or barely moving): the footprint is a stadium along the slant; moving: the usual round sweep
-    const resting = len < 0.12 * r0 && (this.arc < c.R * 1.5 || this.hold > 0.25), la = resting ? leanMax * this.lean : 0;
-    // resting: a long, narrow slanted footprint (about as wide across the stroke as the stroke itself,
-    // so no knob sticks out); leaving it, the round body grows back over ~0.7 radius of travel, which
-    // keeps the slanted cut of the start instead of capping it with a circle
-    let r, lh;
-    if (la > 0) { r = r0 * (1 - 0.55 * la); lh = r0 * 0.9 * la; this.rampFrom = r; this.ramp = 0; }
+    const rd = c.harai ? rightDown(this.dir[0], this.dir[1]) : 0;
+    let r, lh = 0; this.full = r0;
+    if (lift) { r = lift.r ?? r0; this.w = r; }
     else {
-      lh = 0; r = r0;
-      if (this.rampFrom != null) {
-        this.ramp += len; const k = Math.min(1, this.ramp / (0.7 * r0));
-        r = this.rampFrom + (r0 - this.rampFrom) * k * k * (3 - 2 * k);
-        if (k >= 1) this.rampFrom = null;
-      }
+      // 太さはなだらかに: hairs can't spread or close at once, so the width follows the hand over a
+      // distance travelled (and, at rest, slowly over time). That is what turns a short stroke into one
+      // plump teardrop instead of start, belly and end each with a width of its own.
+      const land = F.land ?? 0.55;
+      // 止めの玉を作らない: slowing down to stop may swell the line only a little past the body it has drawn;
+      // staying put on purpose (hold) opens that limit up again, so 溜め still spreads
+      const cap = this.body > 0 ? this.body * ((F.cap ?? 1.12) + 0.9 * smooth(0.25, 0.9, this.hold) + (F.rCap ?? 0.6) * rd * smooth(2.5 * c.R, 9 * c.R, this.arc) * (1 - smooth(0.08, 0.2, this.hold))) : 1e9; // 右払い may keep widening into its blade
+      const top = this.landed ? r0 * (land + (1 - land) * smooth(0.25, 0.9, this.hold)) : Math.min(r0, Math.max(cap, c.R * 0.35));
+      const up = this.landed ? dt * c.R * 9 : len * (F.gUp ?? 0.32) + dt * c.R * (F.rest ?? 0.3), dn = len * (F.gDn ?? 0.14);
+      this.w = clamp(top, this.w - dn, this.w + up); r = this.w;
+      if (this.arc > 1.2 * c.R && len > 0) this.body = this.body > 0 ? this.body + (r - this.body) * Math.min(1, len / (3 * c.R)) : r;
+      if (this.landed) { lh = r * (F.slant ?? 0.78) * leanMax; if (lh < 0.05 * r) lh = 0; }
     }
     const dry = clamp(c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.4, 0.02, this.L)) + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
     // a brush resting in one place keeps feeding ink into the paper; F.wet sets how fast that pool grows
@@ -175,7 +179,7 @@ class Brush {
     const lx = LEAN[0] * lh, ly = LEAN[1] * lh;
     // resting footprints sit on the settled point, not on every wobble of the finger: piling up shifted
     // copies would blur the edge into a grey fringe
-    if (lh > 0.04 * r) { const ax = this.anc[0], ay = this.anc[1]; b[o] = ax - lx; b[o + 1] = ay - ly; b[o + 2] = ax + lx; b[o + 3] = ay + ly; }
+    if (lh > 0.04 * r) { const ax = this.start[0], ay = this.start[1], bk = F.back ?? 0.1; b[o] = ax - lx * bk; b[o + 1] = ay - ly * bk; b[o + 2] = ax + lx; b[o + 3] = ay + ly; }
     else { b[o] = x0; b[o + 1] = y0; b[o + 2] = x1; b[o + 3] = y1; }
     // 入り: where the brush lands while already moving, a loaded brush still leaves solid ink — give the
     // first stretch more time so it doesn't come out as a soft grey ramp
@@ -184,42 +188,22 @@ class Brush {
     b[o + 8] = this.dPrev; b[o + 9] = dry; b[o + 10] = ang0; b[o + 11] = ang;
     b[o + 12] = this.arc; b[o + 13] = len; b[o + 14] = this.p; b[o + 15] = this.still;
     this.n++;
-    this.rPrev = r; this.ext = Math.max(this.ext || 0, r + lh); this.dPrev = dry; this.angPrev = ang; this.arc += len; this.pos[0] = x1; this.pos[1] = y1; this.tProc += dt * 1000;
+    this.rPrev = r; this.dPrev = dry; this.angPrev = ang; this.arc += len; this.pos[0] = x1; this.pos[1] = y1; this.tProc += dt * 1000;
   }
-  // one slanted footprint at (x, y): the leaning brush pressed in place (strength k ≤ 1)
-  _foot(x, y, k) {
-    const c = this.c, r0 = Math.max(this.rPrev, c.R * 0.3);
-    const r = r0 * (1 - 0.55 * k), lh = r0 * 0.9 * k, lx = LEAN[0] * lh, ly = LEAN[1] * lh;
+  // one slanted footprint pressed in place at (x, y): half-width r, reaching lh down the slant and back·lh up it
+  _press(x, y, r, lh, back) {
+    const c = this.c, lx = LEAN[0] * lh, ly = LEAN[1] * lh, bk = Math.abs(back);
     if (this.n >= 1024) this._flush();
     const o = this.n * 16, b = this.buf, a = Math.atan2(this.dir[1], this.dir[0]);
-    b[o] = x - lx; b[o + 1] = y - ly; b[o + 2] = x + lx; b[o + 3] = y + ly;
-    b[o + 4] = r; b[o + 5] = r; b[o + 6] = -0.02; b[o + 7] = c.flow * 0.08;
+    b[o] = x - lx * bk; b[o + 1] = y - ly * bk; b[o + 2] = x + lx; b[o + 3] = y + ly;
+    b[o + 4] = back < 0 ? r * 0.72 : r; b[o + 5] = r; b[o + 6] = -0.02; b[o + 7] = c.flow * 0.08;
     b[o + 8] = this.dPrev; b[o + 9] = this.dPrev; b[o + 10] = a; b[o + 11] = a;
     b[o + 12] = this.arc; b[o + 13] = 0; b[o + 14] = this.p; b[o + 15] = this.still;
     this.n++;
   }
-  // a pressed-in-place oval of half-width r, stretched ±lh along the slant
-  _dab(x, y, r, lh) {
-    const c = this.c, lx = LEAN[0] * lh, ly = LEAN[1] * lh;
-    if (this.n >= 1024) this._flush();
-    const o = this.n * 16, b = this.buf, a = Math.atan2(LEAN[1], LEAN[0]);
-    b[o] = x - lx; b[o + 1] = y - ly; b[o + 2] = x + lx; b[o + 3] = y + ly;
-    b[o + 4] = r; b[o + 5] = r; b[o + 6] = -0.03; b[o + 7] = c.flow * 0.1;
-    b[o + 8] = 0; b[o + 9] = 0; b[o + 10] = a; b[o + 11] = a;
-    b[o + 12] = this.arc; b[o + 13] = 0; b[o + 14] = this.p; b[o + 15] = this.still;
-    this.n++;
-  }
-  // a pressed-in-place tapered capsule from (x0, y0) radius r0 to (x1, y1) radius r1
-  _taper(x0, y0, r0, x1, y1, r1) {
-    const c = this.c, a = Math.atan2(y1 - y0, x1 - x0);
-    if (this.n >= 1024) this._flush();
-    const o = this.n * 16, b = this.buf;
-    b[o] = x0; b[o + 1] = y0; b[o + 2] = x1; b[o + 3] = y1;
-    b[o + 4] = r0; b[o + 5] = r1; b[o + 6] = -0.03; b[o + 7] = c.flow * 0.1;
-    b[o + 8] = 0; b[o + 9] = 0; b[o + 10] = a; b[o + 11] = a;
-    b[o + 12] = this.arc; b[o + 13] = 0; b[o + 14] = this.p; b[o + 15] = this.still;
-    this.n++;
-  }
+  _foot(x, y, k) { const r = Math.max(this.w, this.c.R * 0.3); this._press(x, y, r * (1 - 0.3 * k), r * 0.6 * k, 1); }
+  // a step of the lifting brush: its half-width is given, not worked out from pressure
+  _tail(x, y, dt, r, p, prog) { this._sub(x, y, dt, -1, { p, prog, r }); }
   _flush() {
     if (this.n) { this.e.stamp(this.buf, this.n); this.n = 0; }
     if (this.sn) { this.e.splat(this.sbuf, this.sn); this.sn = 0; }
@@ -276,57 +260,31 @@ class Brush {
     let vx = (last.x - a.x) / dtv * 1000, vy = (last.y - a.y) / dtv * 1000;
     if (t - last.t > 70) vx = vy = 0;
     const sp = Math.hypot(vx, vy), spCss = sp / c.simPerCss;
-    const dt = 1 / 240;
-    // 払い補助 (option): a gentler flick still counts as はらい, and the tail runs longer and tapers slower
-    let stopped = false;
-    const H = c.harai ? { thr: 90, T: 0.2, vk: 0.09, pk: 0.05 } : { thr: 150, T: 0.12, vk: 0.05, pk: 0.024 };
+    // 払い補助 (option): a gentler flick still counts as はらい, and the tail runs longer
+    const H = { thr: c.harai ? 90 : 150 };
     const rdEnd = c.harai && sp > 0 ? rightDown(vx / sp, vy / sp) : 0;
-    if (rdEnd > 0.5 && spCss > H.thr * 0.6 && pts.length > 2) {
-      // 右払い: the brush stays pressed as it slides out, then lifts over about two widths of travel. Its
-      // lower edge runs on straight while the upper edge comes down to meet it: a broad blade with a
-      // sharp tip, not a thin tail. The tip turns a little toward the horizontal, as the wrist turns out.
-      const p0 = Math.max(this.p, 0.05), ux = vx / sp, uy = vy / sp;
-      let bx = this.pos[0], by = this.pos[1], p = p0, T = 0;
-      const Fe = c.feel || {}, Th = 0.03, Tend = Th + (Fe.rLen ?? 0.2) - 0.03, turn = -(Fe.rTurn ?? 0.22) * rdEnd;
-      let ang = Math.atan2(vy, vx), v = Math.max(sp, c.R * 14);
-      while (T < Tend) {
-        v *= Math.exp(-dt / 0.3);
-        const k = T < Th ? 0 : (T - Th) / (Tend - Th);
-        p = p0 * Math.pow(1 - k, 1.25);
-        if (k > 0) ang += turn * dt / (Tend - Th);
-        bx += Math.cos(ang) * v * dt; by += Math.sin(ang) * v * dt;
-        const nx = -Math.sin(ang), ny = Math.cos(ang), off = c.R * 0.95 * (p0 - p); // toward the lower edge
-        this._sub(bx + nx * off, by + ny * off, dt, -1, { p: Math.max(p, 0.02), prog: k * 0.8 });
-        T += dt;
-      }
-      this._splatter(ux, uy, spCss, this.pos[0], this.pos[1], 1);
-    } else if (spCss > H.thr && pts.length > 2) {
-      // はらい: the hand travels on while the brush leaves the paper
-      const p0 = Math.max(this.p, 0.05), ux = vx / sp, uy = vy / sp;
-      let x = this.pos[0], y = this.pos[1], p = p0, T = 0;
-      while (T < H.T && p > 0.025) {
-        const k = Math.exp(-dt / H.vk); vx *= k; vy *= k;
-        x += vx * dt; y += vy * dt; p *= Math.exp(-dt / H.pk);
-        this._sub(x, y, dt, -1, { p, prog: 1 - p / p0 });
-        T += dt;
+    const Fe = c.feel || {}, r1 = Math.max(this.w, c.R * 0.12), ux = sp > 0 ? vx / sp : 0, uy = sp > 0 ? vy / sp : 0;
+    const flick = pts.length > 2 && (spCss > H.thr || (rdEnd > 0.5 && spCss > H.thr * 0.6)) && sp > c.R * (Fe.fThr ?? 3.4);
+    if (flick) {
+      // はらい・はね: the hand travels on while the brush leaves the paper. The tail's length goes by the
+      // stroke's own width (a faster flick runs longer, up to a limit), so it comes to a point near where
+      // the hand let go instead of shooting far past it.
+      const right = rdEnd > 0.5, len = clamp(sp * (c.harai ? (Fe.tK ?? 0.085) : 0.03), r1 * (c.harai ? (right ? 2 : Fe.tMin ?? 2.6) : 1.2), r1 * (right ? (Fe.tailR ?? 3.4) : (Fe.tail ?? 4)));
+      const n = Math.max(6, Math.ceil(len / Math.max(1, r1 * 0.16))), pw = right ? 1.15 : (Fe.tPow ?? 1.0), turn = right ? -(Fe.rTurn ?? 0.22) * rdEnd : 0;
+      let ang = Math.atan2(uy, ux), bx = this.pos[0], by = this.pos[1]; const p0 = Math.max(this.p, 0.05), tdt = clamp(len / Math.max(sp, 1) / n, 0.001, 0.012);
+      for (let i = 1; i <= n; i++) {
+        const k = i / n, w = Math.pow(1 - k, pw); ang += turn / n;
+        bx += Math.cos(ang) * len / n; by += Math.sin(ang) * len / n;
+        const off = right ? r1 * 0.9 * (1 - w) : 0; // 右払い: the lower edge runs on straight
+        this._tail(bx - Math.sin(ang) * off, by + Math.cos(ang) * off, tdt, Math.max(r1 * w, 0.02 * r1), p0 * w, k * (right ? 0.5 : 0.75));
       }
       this._splatter(ux, uy, spCss, this.pos[0], this.pos[1], 1);
     } else {
-      // 止め: the brush lifts straight up
-      stopped = true;
-      let p = this.p; const p0 = Math.max(p, 0.05);
-      for (let i = 0; i < 9; i++) { p *= 0.72; this._sub(this.pos[0], this.pos[1], dt, -1, { p, prog: 1 - p / p0 }); }
-    }
-    // 点: the brush was pressed and lifted without travelling (ご's dots, 心's dots). The resting footprint
-    // alone is a thin slanted capsule; a real dab spreads into a plump oval along the same slant.
-    const base = Math.max(this.ext || 0, c.R * 0.5 * (0.6 + 0.4 * this.press)); // the footprint's reach while pressed
-    if (this.arc < c.R * 0.6) {
-      this._dab(this.anc[0], this.anc[1], base * 0.74, base * 0.26);
-    } else if (stopped && this.arc < c.R * 6) {
-      // a short stroke that stops (ス's last stroke, 濁点, the dots of 心): a brush gives a plump teardrop,
-      // narrower where it lands and full where it rests, not the uneven run of footprints it leaves alone
-      const [sx, sy] = this.start, [ex, ey] = this.pos;
-      this._taper(sx, sy, base * 0.42, ex, ey, base * 0.9);
+      // 止め: the brush settles along its slant and lifts. No wider than the stroke it ends, plus a little.
+      const dot = this.arc < c.R * 0.6; // 点: a tap drops the whole belly of the brush, however briefly
+      const w = Math.max(this.w, c.R * 0.3 * (0.6 + 0.4 * this.press), dot ? Math.max((this.full || 0) * 0.85, c.R * 0.42) : 0), lh = w * (Fe.stop ?? 0.12), [x, y] = this.pos;
+      if (dot) this._press(this.start[0], this.start[1], w, w * 0.45, -0.5); // 点
+      else this._press(x, y, w * (Fe.stopW ?? 1.0), lh, Fe.stopB ?? 0.2);
     }
     if (c.fxPlay) this._fxDue(true);
     this._flush();
