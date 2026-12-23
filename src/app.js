@@ -60,7 +60,7 @@ const FEELS = {
   brisk: { thick: 15, fast: 400, min: 0.4, press: 1.0, wet: 0.7, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
   old: { thick: 40, fast: 1000, min: 0.36, press: 0.8, wet: 1.0, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
 };
-const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, FEELS.std), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '道', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false, brushV: 'old', autoDip: true, nb: Object.fromEntries(NB_KEYS.map(k => [k, true])) };
+const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, FEELS.std), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '道', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false, inkRun: false, autoRefill: false, brushV: 'new', nb: Object.fromEntries(NB_KEYS.map(k => [k, true])) };
 
 const KEY = 'kakizome.v1';
 // ?play=<id>: replay a shared work's strokes (the 書いているところ on its page). Nothing is read from or
@@ -121,10 +121,13 @@ function inkA(St = S) {
 }
 function swatchColor(A) { const p = PAPERS.hanshi.paperLin; return `rgb(${A.map((a, i) => linToSrgb(p[i] * Math.exp(-a * 0.82))).join(',')})`; }
 
-/* ---------- 新型の筆 (src/brush2.js) ---------- */
-// Being tried out: it can only be switched on with ?debug-mode. A recorded stroke carries its own switches
-// (none: written with the old brush), so a replay always uses the brush the work was written with.
-const nbOf = (St) => St === S ? (DEBUG && S.brushV === 'new' ? S.nb : null) : (St.nb || null);
+/* ---------- 筆 (src/brush2.js) ---------- */
+// Everyone writes with the new brush, all its points on; whether the ink runs down is the writer's choice
+// (墨と紙). ?debug-mode can switch single points off, or go back to the first brush to compare. A recorded
+// stroke carries its own switches (none: written with the first brush, before 2026-12-24), so a replay always
+// uses the brush the work was written with.
+const NB_ON = Object.fromEntries(NB_KEYS.map(k => [k, true]));
+const nbOf = (St) => St !== S ? (St.nb || null) : DEBUG && S.brushV === 'old' ? null : Object.assign({}, DEBUG ? S.nb : NB_ON, { ink: !!S.inkRun });
 const dip = { L: 1 }; // 墨の減り: how much ink the brush has left, carried from stroke to stroke
 
 /* ---------- engine parameters ---------- */
@@ -593,7 +596,7 @@ function endStroke(t) {
   brush.end(t);
   if (brush.nb && brush.nb.ink) { 
     dip.L = clamp(brush.L + 0.015, 0.05, 1);
-    if (S.autoDip && dip.L < 0.5) dip.L = 1; // 自動で継ぐ: only between strokes, so one long stroke can still run dry
+    if (S.autoRefill && dip.L < 0.5) dip.L = 1; // 自動で継ぐ: only between strokes, so one long stroke can still run dry
     dipNote(); paintDip();
   }
   brush = null; strokeId = null; sheetChanged = true; miniStale = true; inked = true; paintInkUI();
@@ -942,20 +945,18 @@ $('fPreset').addEventListener('change', (e) => {
 });
 paintFeelValues();
 /* 描き方: 旧型 / 新型, and each of the new brush's points on its own switch */
-const NB_UI = [['最優先', [['tome', '止めの形', '丸い玉をやめ、斜めの角で止まる'], ['range', '太い細いの幅', '速さで線の太さがもっと変わる'], ['ink', '墨が減っていく', '画をまたいで墨が減り、「墨を継ぐ」で戻る']]],
+const NB_UI = [['最優先', [['tome', '止めの形', '丸い玉をやめ、斜めの角で止まる'], ['range', '太い細いの幅', '速さで線の太さがもっと変わる']]],
   ['形', [['harai', '左払い・はねの先', '速さで先の長さと細さが変わる'], ['migi', '右払い', '角ばらず、なめらかに抜ける'], ['kado', '転折の肩', '折れる所を角ばらせる'], ['iri', '書き始め', '離れた点・針・首のくびれをなくす']]],
   ['墨の味', [['kasure', 'かすれ', '毛が割れ、紙の目に引っかかる'], ['kuro', '重なりの黒', '濃墨の重なりを一つの黒にする（紙全体に効く）'], ['teri', '照りを消す', '濡れた灰色の光をなくす（紙全体に効く）'], ['tilt', 'ペンの傾き', '寝かせると太く、かすれる']]]];
 $('nbList').innerHTML = NB_UI.map(([h, L]) => `<p class="gh">${h}</p><div class="grp">` + L.map(([k, n, d]) => `<div class="r"><span id="nb_${k}L" class="nbl">${n}<small>${d}</small></span><button class="sw2" role="switch" id="nb_${k}" aria-labelledby="nb_${k}L"></button></div>`).join('') + '</div>').join('');
-{ // sits under 墨が減っていく, and only matters while that is on
-  const r = document.createElement('div'); r.className = 'r'; r.id = 'autoDipRow';
-  r.innerHTML = '<span id="autoDipL" class="nbl">自動で墨を継ぐ<small>画の合間に補充。オフなら、わざとかすれさせられる</small></span><button class="sw2" role="switch" id="autoDip" aria-labelledby="autoDipL"></button>';
-  $('nb_ink').parentElement.after(r);
-}
-const nbPaint = () => { $('nbBox').hidden = S.brushV !== 'new'; $('autoDipRow').hidden = !S.nb.ink; paintDip(); applySim(); needDraw = true; kick(); };
+const nbPaint = () => { $('nbBox').hidden = S.brushV === 'old'; $('sRefillRow').hidden = !S.inkRun; paintDip(); applySim(); needDraw = true; kick(); };
 segment('sBrushV', [['old', '旧型'], ['new', '新型']], () => S.brushV, v => { S.brushV = v; save(); nbPaint(); });
-const nbToggles = NB_KEYS.map(k => toggle('nb_' + k, () => S.nb[k], v => { S.nb[k] = v; save(); nbPaint(); }));
-toggle('autoDip', () => S.autoDip, v => { S.autoDip = v; if (v && dip.L < 0.5) { dip.L = 1; dipNote(); } save(); paintDip(); });
-const nbAll = (v) => { NB_KEYS.forEach(k => { S.nb[k] = v; $('nb_' + k).setAttribute('aria-checked', v); }); save(); nbPaint(); };
+const NB_SW = NB_KEYS.filter(k => k !== 'ink');
+NB_SW.forEach(k => toggle('nb_' + k, () => S.nb[k], v => { S.nb[k] = v; save(); nbPaint(); }));
+// 墨が減っていく / 自動で墨を継ぐ
+toggle('sInkRun', () => S.inkRun, v => { S.inkRun = v; dip.L = 1; dipNote(); save(); nbPaint(); });
+toggle('sRefill', () => S.autoRefill, v => { S.autoRefill = v; if (v && dip.L < 0.5) { dip.L = 1; dipNote(); } save(); paintDip(); });
+const nbAll = (v) => { NB_SW.forEach(k => { S.nb[k] = v; $('nb_' + k).setAttribute('aria-checked', v); }); save(); nbPaint(); };
 $('nbOn').addEventListener('click', () => nbAll(true)); $('nbOff').addEventListener('click', () => nbAll(false));
 const dipLevel = (L) => { dip.shown = L; $('dipInk').style.transform = `translateY(${(9.5 + (1 - L) * 27).toFixed(1)}px)`; }; // a full brush is inked to about 八分目
 function paintDip(L = dip.L) {
@@ -963,8 +964,8 @@ function paintDip(L = dip.L) {
   // the brush tip holds the ink: as it runs out, bare hair shows from the top down. The stone never runs low.
   dipLevel(L);
   b.style.setProperty('--ink', swatchColor(inkA()));
-  $('dipT').textContent = S.autoDip ? '自動補充' : '墨を継ぐ';
-  b.setAttribute('aria-label', `墨を継ぐ（筆の墨 残り${Math.round(L * 100)}%${S.autoDip ? '、自動補充オン' : ''}）`);
+  $('dipT').textContent = S.autoRefill ? '自動補充' : '墨を継ぐ';
+  b.setAttribute('aria-label', `墨を継ぐ（筆の墨 残り${Math.round(L * 100)}%${S.autoRefill ? '、自動補充オン' : ''}）`);
 }
 $('dipBtn').addEventListener('click', () => { if (brush) return; dip.L = 1; dipNote(); paintDip(); });
 nbPaint();
@@ -983,9 +984,9 @@ $('gReset').addEventListener('click', () => {
   toast('お手本を初期設定に戻しました');
 });
 $('sReset').addEventListener('click', () => {
-  for (const k of ['density', 'amount', 'kasure', 'bleed', 'stab', 'harai', 'splatter', 'drops', 'vertical']) S[k] = clone(DEF[k]);
+  for (const k of ['density', 'amount', 'kasure', 'bleed', 'stab', 'harai', 'splatter', 'drops', 'vertical', 'inkRun', 'autoRefill']) S[k] = clone(DEF[k]);
   S.feel = clone(DEF.feel); $('fPreset').value = S.feel.preset; save();
-  (PAINTS.setSheet || []).forEach(p => p()); paintFeelValues(); applySim(); if (eng) eng.setVertical(S.vertical);
+  dip.L = 1; (PAINTS.setSheet || []).forEach(p => p()); paintFeelValues(); nbPaint(); if (eng) eng.setVertical(S.vertical);
   toast('墨と筆を初期設定に戻しました');
 });
 const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + ' 紙を変えると、いま書いている作品は消えます。'; };
@@ -1644,9 +1645,10 @@ $('tips').innerHTML = [
   ['速く払うとかすれる', '勢いよく払うと細くなり、毛先がかすれます。墨が少ないほどかすれます。'],
   ['長く押さえると太く', '筆を止めて押さえるほど、筆が紙に沈んで線が太くなります。動かすと少しずつ戻ります。マウスならボタンを押したまま止めます。'],
   ['止めて待つと墨だまり', '筆を止めたままにすると墨が紙に吸われて、にじみが広がります。'],
-  ['止め・はね・払い', '止めてから離すと丸く止まり、動かしながら離すと払いになります。'],
+  ['止め・はね・払い', '止めてから離すと角のある止めに、速さを落とさず離すと払いになります。勢いがあるほど先が長く伸びます。'],
+  ['書くと墨が減る', '「設定」でオンにすると、書くほど筆の墨が減ってかすれます。硯をタップすると墨を継げます。'],
   ['二本指でタップすると取り消し', '三本指タップでやり直し。二本指で広げると拡大、動かすと移動します。パソコンでは ⌘Z / Ctrl+Z で取り消し、⌘ を押しながらスクロールで拡大します。'],
-  ['ペンなら筆圧', 'Apple Pencil などのペンでは筆圧で太さが変わります。'],
+  ['ペンなら筆圧', 'Apple Pencil などのペンでは筆圧で太さが変わります。寝かせると太く、かすれやすくなります。'],
 ].map(([b, t]) => `<li>${TIP_ICON}<span><b>${b}</b><br>${t}</span></li>`).join('');
 
 /* ---------- start ---------- */

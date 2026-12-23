@@ -4,7 +4,7 @@ window.__kz = {
   makeTimelapse: (f) => makeTimelapse(f),
   shareText: (u) => shareText(u),
   inkBox: (c) => inkBox(c),
-  dip, nbSet(o) { S.brushV = o ? 'new' : 'old'; if (o) for (const k of NB_KEYS) S.nb[k] = o === true ? true : !!o[k]; paintDip(); applySim(); },
+  dip, nbSet(o) { S.brushV = o ? 'new' : 'old'; if (o) for (const k of NB_KEYS) S.nb[k] = o === true ? true : !!o[k]; S.inkRun = !!(o && (o === true || o.ink)); paintDip(); applySim(); },
   freeze(v) { frozen = v; if (!v) kick(); },
   render() { eng.render(viewUniforms(), 0); },
   set(o) { Object.assign(S, o); eng.params = simParams(); eng.setVertical(S.vertical); },

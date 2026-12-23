@@ -388,6 +388,10 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       <div class="r"><label for="sAmount">含ませる量</label><div class="sl"><span>少</span><input type="range" id="sAmount" min="0" max="1" step="0.01"><span>多</span></div></div>
     </div>
     <p class="foot">淡墨は水が多く、にじみの輪が広がります。墨を多く含ませると垂れや飛び散りが起きやすくなります。</p>
+    <div class="grp" style="margin-top:14px">
+      <div class="r"><span id="sInkRunL" class="nbl">書くと墨が減る<small>減るとかすれる。硯をタップすると戻る</small></span><button class="sw2" role="switch" id="sInkRun" aria-labelledby="sInkRunL"></button></div>
+      <div class="r" id="sRefillRow"><span id="sRefillL" class="nbl">自動で墨を継ぐ<small>一画書き終えて、残りが半分を切っていたら補充</small></span><button class="sw2" role="switch" id="sRefill" aria-labelledby="sRefillL"></button></div>
+    </div>
     <p class="gh">筆</p>
     <div class="grp">
       <div class="r"><label for="sKasure">かすれ</label><div class="sl"><span>少</span><input type="range" id="sKasure" min="0" max="1" step="0.01"><span>多</span></div></div>
@@ -414,7 +418,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <div id="devFeel" hidden>
     <p class="gh">描き方（開発用）</p>
     <div class="grp"><div class="r"><span id="sBrushVL">筆</span><div class="seg sm" id="sBrushV" role="radiogroup" aria-labelledby="sBrushVL"></div></div></div>
-    <p class="foot">切り替えは次の一画から効きます。旧型は、いま公開中の筆です。</p>
+    <p class="foot">切り替えは次の一画から効きます。旧型は比較用で、一般の画面では選べません。</p>
     <div id="nbBox" hidden><div id="nbList"></div>
     <div class="nbb"><button class="btn sec" id="nbOn">すべてオン</button><button class="btn sec" id="nbOff">すべてオフ</button></div></div>
     <p class="gh">手触り調整（開発用）</p>
