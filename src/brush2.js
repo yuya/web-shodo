@@ -25,6 +25,7 @@ class Brush2 extends Brush {
   // reaching out along the slant. This is what a leaning brush leaves where it is set down or stopped.
   _edge(x, y, w, reach) {
     const L = this.lean, s = Math.abs(this.dir[0] * L[1] - this.dir[1] * L[0]), rr = w * 0.5, h = (w - rr) * (s > 0.45 ? 1 / s : 1), r0 = w * 0.96;
+    reach = Math.min(reach, Math.max(0.5, (w - rr + 6 * this.c.simPerCss) / h)); // the corner stands out by a few points at most: in proportion, a thick brush grew a knob
     // each corner grows out of the body in one taper, so it reads as an angle and not as a knob
     this._cap(x, y, x + L[0] * h * reach, y + L[1] * h * reach, r0, rr);
     this._cap(x, y, x - L[0] * h * 0.9, y - L[1] * h * 0.9, r0, rr);
@@ -136,14 +137,23 @@ class Brush2 extends Brush {
     if (t - last.t > 70) vx = vy = 0;
     const sp = Math.hypot(vx, vy), spCss = sp / c.simPerCss, ux = sp > 0 ? vx / sp : 0, uy = sp > 0 ? vy / sp : 0;
     const rdEnd = c.harai && sp > 0 ? rightDown(ux, uy) : 0, thr = c.harai ? 90 : 150, r1 = Math.max(this.w, R * 0.12), right = rdEnd > 0.5;
-    if (pts.length > 2 && (spCss > thr || (right && spCss > thr * 0.6)) && sp > R * 3.4) {
+    // はらうつもりか: the brush leaves the paper about as far past the finger as the hand would have carried it,
+    // whatever its size. (A tail measured only in brush widths ran far off with a thick brush.) A hand that was
+    // already slowing down meant to stop there, however quickly a big brush still seemed to be moving.
+    let i0 = j; while (i0 > 0 && a.t - pts[i0 - 1].t < 160) i0--;
+    let run = 0; for (let i = i0; i < j; i++) run += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+    const before = j > i0 ? run / Math.max(8, a.t - pts[i0].t) * 1000 : sp;
+    const carry = sp * 0.125 * smooth(0.35, 0.85, sp / Math.max(before, 1)) / r1; // in half-widths of the stroke
+    const own = right ? nb.migi : nb.harai, flick = spCss > thr || (right && spCss > thr * 0.6);
+    if (pts.length > 2 && flick && (own ? carry > 0.75 : sp > R * 3.4)) {
       let len, prof, turn = right ? -c.feel.rTurn * rdEnd : 0, pd = right ? 0.5 : 0.75;
       if (right ? nb.migi : nb.harai) {
         // 先: how it runs out follows the hand — a slow lift closes short and full, a fast sweep draws out
         // long and thin. The width leaves the body without a step and thins toward a fine point.
         const k = smooth(Math.log(120), Math.log(1500), Math.log(Math.max(spCss, 1)));
-        len = r1 * (right ? 2.9 + 1.4 * k : 2.6 + 4.2 * k);
-        const p = right ? 1.6 : 1.55 - 0.35 * k, q = right ? 1.15 : 1.05 + 0.75 * k;
+        const m = Math.min(right ? 2.9 + 1.4 * k : 2.6 + 4.2 * k, Math.max(1.1, carry)), full = smooth(0.9, 2.1, m); len = r1 * m;
+        // a short lift closes round, like the brush simply coming up; the point sharpens as the sweep gets longer
+        const p = right ? 1.6 : 1.55 - 0.35 * k, q = 0.5 + ((right ? 1.15 : 1.05 + 0.75 * k) - 0.5) * full;
         prof = (x) => Math.pow(1 - Math.pow(x, p), q); if (!right) pd = 0.35 + 0.6 * k;
       } else {
         len = clamp(sp * (c.harai ? 0.085 : 0.03), r1 * (c.harai ? (right ? 2 : 2.6) : 1.2), r1 * (right ? 3.4 : 4));
