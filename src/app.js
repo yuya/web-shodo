@@ -147,14 +147,18 @@ function simParams(St = S, E = eng) {
 function strokeCfg(pen, St = S, E = eng, simPerCss = E.W / view.rect.w) {
   const B = brushAt(St.bstep), Rmm = B.R;
   const A = inkA(St), dens = 0.1 + 0.9 * Math.pow(St.density, 1.35), dilute = 1 + 0.9 * (1 - St.density), nb = nbOf(St);
+  // 墨のもち: one dip writes a length of line, about the same with any brush — 1.3 m at 少なめ, 1.8 m at the
+  // usual amount — so a whole あ or 之 goes in one stroke. (By area alone, a thin brush ran dry in a few
+  // centimetres.) Strokes recorded before this keep the old measure, to replay as they were written.
+  const long = !!nb && (St === S || St.inkV === 2), area = B.cap * Rmm * Rmm * (0.7 + 2.3 * St.amount);
   return {
-    R: Rmm * E.ppm, tip: B.tip, aniso: 1, angle: 0.6, cap: B.cap * Rmm * Rmm * (0.7 + 2.3 * St.amount), // 多め ≈ a whole long stroke of 太筆 across the 半紙
+    long, R: Rmm * E.ppm, tip: B.tip, aniso: 1, angle: 0.6, cap: long ? Math.max(area, 1.2 * Rmm * (1000 + 1400 * St.amount)) : area, // 多め ≈ a whole long stroke of 太筆 across the 半紙
     lanes: clamp(2 * Rmm * B.lanes, 6, 90), rough: (0.25 + 0.016 * Rmm) * E.ppm,
     flow: (0.7 + 0.6 * St.amount) * dilute, kas: 0.3 + 1.4 * St.kasure,
     splat: St.splatter ? B.splat * (0.3 + 1.4 * St.amount) : 0,
     dropChance: St.drops ? B.drop * (0.03 + 0.07 * St.amount) : 0,
     A, dens, wet: A.map(v => v * dens * 0.6), wetK: 0.6, wk: 4.2, tau: 0.0018,
-    load0: nb && nb.ink ? (St === S ? dip.L : St.load ?? 1) : clamp(0.42 + 0.95 * St.amount, 0.42, 1), nb, harai: !!St.harai, feel: St.feel,
+    load0: nb && nb.ink ? (St === S ? dip.L : St.load ?? 1) : long ? clamp(0.7 + 0.6 * St.amount, 0.7, 1) : clamp(0.42 + 0.95 * St.amount, 0.42, 1), nb, harai: !!St.harai, feel: St.feel,
     ppm: E.ppm, simPerCss, pen, rand, seed: rand() * 100,
   };
 }
@@ -1478,7 +1482,7 @@ function tlSettingsSafe(s0, paper) {
     kasure: num(s.kasure, 0, 1, DEF.kasure), splatter: !!s.splatter, drops: !!s.drops, vertical: !!s.vertical, harai: s.harai !== false,
     feel: { thick: num(f.thick, 1, 80, 8), fast: num(f.fast, 20, 3000, 250), min: num(f.min, 0.1, 1, 0.45), press: num(f.press, 0.1, 5, 1.6), wet: num(f.wet, 0, 2, 0.5), lean: num(f.lean, 0, 1, 0.85),
       inDep: num(f.inDep, 0, 8, 3), rKeep: num(f.rKeep, 0, 1, 0.7), rLen: num(f.rLen, 0.05, 0.6, 0.2), rTurn: num(f.rTurn, 0, 0.8, 0.22) },
-    ...(s.nb && typeof s.nb === 'object' ? { nb: Object.fromEntries(NB_KEYS.map(k => [k, s.nb[k] === true])), load: num(s.load, 0, 1, 1) } : {}),
+    ...(s.nb && typeof s.nb === 'object' ? { nb: Object.fromEntries(NB_KEYS.map(k => [k, s.nb[k] === true])), load: num(s.load, 0, 1, 1), inkV: s.inkV === 2 ? 2 : 1 } : {}),
   };
 }
 async function tlUnpack(blob) {

@@ -11,7 +11,7 @@ class Brush2 extends Brush {
   constructor(eng, c, x, y, t, pr, area) {
     super(eng, c, x, y, t, pr, area);
     this.nb = c.nb; this.lean = LEAN; this.tk = 0; this.trail = []; this.edgeAt = null; this.edgeT = 0; this.landInk = false;
-    if (this.nb.kasure) this.dPrev = clamp(c.kas * 1.15 * Math.pow(smooth(0.62, 0, this.L), 1.2), 0, 1); // a dry brush lands dry, not with a black dot
+    if (this.nb.kasure) this.dPrev = clamp(c.kas * 1.15 * Math.pow(smooth(c.long ? 0.45 : 0.62, 0, this.L), 1.2), 0, 1); // a dry brush lands dry, not with a black dot
     if (this.nb.iri) { this.w = this.rPrev = c.R * 0.38; this.p = 0.4; }
   }
   // Apple Pencil: how far it lies down (0 upright … 1 flat) and which way (radians on the page)
@@ -102,7 +102,7 @@ class Brush2 extends Brush {
       if (this.arc > 1.2 * c.R && len > 0) this.body = body > 0 ? body + (r - body) * Math.min(1, len / (3 * c.R)) : r;
       if (this.landed) lh = r * 0.78 * (F.lean ?? 0.85);
     }
-    let wantDry = nb.kasure ? c.kas * (0.75 * smooth(300, 2400, this.v) + 1.15 * Math.pow(smooth(0.62, 0, this.L), 1.2)) : c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.4, 0.02, this.L));
+    let wantDry = nb.kasure ? c.kas * (0.75 * smooth(300, 2400, this.v) + 1.15 * Math.pow(smooth(c.long ? 0.45 : 0.62, 0, this.L), 1.2)) : c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.4, 0.02, this.L));
     const dry = clamp(wantDry + 0.45 * this.tk + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
     const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p) * (F.wet + (1 - F.wet) * smooth(0, F.thick, this.vmm)) * (len < 0.12 * c.R ? 0.06 + 0.94 * Math.exp(-this.still / 0.12) : 1);
     this.L = Math.max(0, this.L - (2 * r * len + Math.PI * r * r * dt * 2.2) / (c.ppm * c.ppm) * (0.35 + 0.65 * flow / c.flow) / c.cap);

@@ -6,7 +6,7 @@
 const TL_KEYS = ['paper', 'bstep', 'ink', 'custom', 'density', 'amount', 'bleed', 'kasure', 'splatter', 'drops', 'vertical', 'harai', 'feel'];
 const tl = { recs: [], pos: 0, base: null, cur: null };
 const tlSettings = () => { const o = {}; for (const k of TL_KEYS) o[k] = typeof S[k] === 'object' && S[k] ? Object.assign({}, S[k]) : S[k];
-  const nb = nbOf(S); if (nb) { o.nb = Object.assign({}, nb); if (nb.ink) o.load = dip.L; } // the new brush, with the ink it had left
+  const nb = nbOf(S); if (nb) { o.nb = Object.assign({}, nb); o.inkV = 2; if (nb.ink) o.load = dip.L; } // the new brush, with the ink it had left
   return o; };
 
 function tlBegin(b, pen, sx, sy, t0, pr, area) {
