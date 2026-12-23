@@ -60,7 +60,7 @@ const FEELS = {
   brisk: { thick: 15, fast: 400, min: 0.4, press: 1.0, wet: 0.7, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
   old: { thick: 40, fast: 1000, min: 0.36, press: 0.8, wet: 1.0, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
 };
-const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, FEELS.std), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '道', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false, brushV: 'old', nb: Object.fromEntries(NB_KEYS.map(k => [k, true])) };
+const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, FEELS.std), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '道', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false, brushV: 'old', autoDip: true, nb: Object.fromEntries(NB_KEYS.map(k => [k, true])) };
 
 const KEY = 'kakizome.v1';
 // ?play=<id>: replay a shared work's strokes (the 書いているところ on its page). Nothing is read from or
@@ -498,6 +498,7 @@ function frame() {
   acc += Math.min(0.1, (now - lastT) / 1000); lastT = now;
   if (brush && stab) stabAdvance(now);
   if (brush) brush.update(now, false);
+  if (brush && brush.nb && brush.nb.ink && Math.abs(brush.L - dip.shown) > 0.02) paintDip(brush.L);
   if (play.on) playTick(now);
   if (brush && S.feel.hud) { const h = $('hud'); h.hidden = false; h.textContent = `${Math.round(brush.vmm)} mm/秒 ・ 太さ ${Math.round(brush.p * 100)}% ・ 溜め ${Math.round(brush.press * 100)}%`; }
   let n = 0;
@@ -590,13 +591,17 @@ function endStroke(t) {
   tlEnd(t);
   if (S.feel.hud) { clearTimeout(endStroke.hudT); endStroke.hudT = setTimeout(() => { if (!brush) $('hud').hidden = true; }, 1500); }
   brush.end(t);
-  if (brush.nb && brush.nb.ink) { dip.L = clamp(brush.L + 0.015, 0.05, 1); dipNote(); paintDip(); }
+  if (brush.nb && brush.nb.ink) { 
+    dip.L = clamp(brush.L + 0.015, 0.05, 1);
+    if (S.autoDip && dip.L < 0.5) dip.L = 1; // 自動で継ぐ: only between strokes, so one long stroke can still run dry
+    dipNote(); paintDip();
+  }
   brush = null; strokeId = null; sheetChanged = true; miniStale = true; inked = true; paintInkUI();
   updateUndo(); kick();
 }
 function cancelStroke() {
   if (!brush) return;
-  brush = null; stab = null; strokeId = null; tlCancel(); eng.cancelRecord(); updateUndo(); kick();
+  brush = null; stab = null; strokeId = null; tlCancel(); eng.cancelRecord(); updateUndo(); paintDip(); kick();
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (PLAY_ID) return; // replay only
@@ -751,8 +756,8 @@ function paintBrush() {
   el.addEventListener('input', () => { S.bstep = +el.value; paintBrush(); });
   el.addEventListener('change', () => { save(); });
 })();
-$('inks').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; S.ink = b.dataset.i; save(); renderDock(); });
-$('inks').addEventListener('input', (e) => { if (e.target.id !== 'customInk') return; S.custom = e.target.value; S.ink = 'custom'; save(); const l = e.target.parentElement; l.style.setProperty('--c', S.custom); l.classList.add('picked'); $('inks').querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x === l)); });
+$('inks').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; S.ink = b.dataset.i; save(); renderDock(); paintDip(); });
+$('inks').addEventListener('input', (e) => { if (e.target.id !== 'customInk') return; S.custom = e.target.value; S.ink = 'custom'; save(); paintDip(); const l = e.target.parentElement; l.style.setProperty('--c', S.custom); l.classList.add('picked'); $('inks').querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x === l)); });
 $('inks').addEventListener('change', (e) => { if (e.target.id === 'customInk') renderDock(); });
 
 /* ---------- menu ---------- */
@@ -941,17 +946,24 @@ const NB_UI = [['最優先', [['tome', '止めの形', '丸い玉をやめ、斜
   ['形', [['harai', '左払い・はねの先', '速さで先の長さと細さが変わる'], ['migi', '右払い', '角ばらず、なめらかに抜ける'], ['kado', '転折の肩', '折れる所を角ばらせる'], ['iri', '書き始め', '離れた点・針・首のくびれをなくす']]],
   ['墨の味', [['kasure', 'かすれ', '毛が割れ、紙の目に引っかかる'], ['kuro', '重なりの黒', '濃墨の重なりを一つの黒にする（紙全体に効く）'], ['teri', '照りを消す', '濡れた灰色の光をなくす（紙全体に効く）'], ['tilt', 'ペンの傾き', '寝かせると太く、かすれる']]]];
 $('nbList').innerHTML = NB_UI.map(([h, L]) => `<p class="gh">${h}</p><div class="grp">` + L.map(([k, n, d]) => `<div class="r"><span id="nb_${k}L" class="nbl">${n}<small>${d}</small></span><button class="sw2" role="switch" id="nb_${k}" aria-labelledby="nb_${k}L"></button></div>`).join('') + '</div>').join('');
-const nbPaint = () => { $('nbBox').hidden = S.brushV !== 'new'; paintDip(); applySim(); needDraw = true; kick(); };
+{ // sits under 墨が減っていく, and only matters while that is on
+  const r = document.createElement('div'); r.className = 'r'; r.id = 'autoDipRow';
+  r.innerHTML = '<span id="autoDipL" class="nbl">自動で墨を継ぐ<small>画の合間に補充。オフなら、わざとかすれさせられる</small></span><button class="sw2" role="switch" id="autoDip" aria-labelledby="autoDipL"></button>';
+  $('nb_ink').parentElement.after(r);
+}
+const nbPaint = () => { $('nbBox').hidden = S.brushV !== 'new'; $('autoDipRow').hidden = !S.nb.ink; paintDip(); applySim(); needDraw = true; kick(); };
 segment('sBrushV', [['old', '旧型'], ['new', '新型']], () => S.brushV, v => { S.brushV = v; save(); nbPaint(); });
 const nbToggles = NB_KEYS.map(k => toggle('nb_' + k, () => S.nb[k], v => { S.nb[k] = v; save(); nbPaint(); }));
+toggle('autoDip', () => S.autoDip, v => { S.autoDip = v; if (v && dip.L < 0.5) { dip.L = 1; dipNote(); } save(); paintDip(); });
 const nbAll = (v) => { NB_KEYS.forEach(k => { S.nb[k] = v; $('nb_' + k).setAttribute('aria-checked', v); }); save(); nbPaint(); };
 $('nbOn').addEventListener('click', () => nbAll(true)); $('nbOff').addEventListener('click', () => nbAll(false));
-function paintDip() {
-  const nb = nbOf(S), b = $('dipBtn'), off = !(nb && nb.ink); b.hidden = off;
-  // the ink in the stone draws back toward its well (海) as the brush runs out
-  $('dipInk').style.transform = `translateX(${(-(1 - dip.L) * 40).toFixed(1)}px)`; b.classList.toggle('low', dip.L < 0.3);
-  b.style.setProperty('--l', Math.round(dip.L * 100) + '%');
-  b.setAttribute('aria-label', `墨を継ぐ（残り${Math.round(dip.L * 100)}%）`);
+function paintDip(L = dip.L) {
+  const nb = nbOf(S), b = $('dipBtn'); b.hidden = !(nb && nb.ink); dip.shown = L;
+  // the brush tip holds the ink: as it runs out, bare hair shows from the top down. The stone never runs low.
+  $('dipInk').style.transform = `translateY(${((1 - L) * 36).toFixed(1)}px)`;
+  b.style.setProperty('--ink', swatchColor(inkA()));
+  $('dipT').textContent = S.autoDip ? '自動補充' : '墨を継ぐ';
+  b.setAttribute('aria-label', `墨を継ぐ（筆の墨 残り${Math.round(L * 100)}%${S.autoDip ? '、自動補充オン' : ''}）`);
 }
 $('dipBtn').addEventListener('click', () => { if (brush) return; dip.L = 1; dipNote(); paintDip(); });
 nbPaint();
