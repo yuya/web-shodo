@@ -11,6 +11,7 @@ class Brush2 extends Brush {
   constructor(eng, c, x, y, t, pr, area) {
     super(eng, c, x, y, t, pr, area);
     this.nb = c.nb; this.lean = LEAN; this.tk = 0; this.trail = []; this.edgeAt = null; this.edgeT = 0; this.landInk = false;
+    if (this.nb.kasure) this.dPrev = clamp(c.kas * 1.15 * Math.pow(smooth(0.62, 0, this.L), 1.2), 0, 1); // a dry brush lands dry, not with a black dot
     if (this.nb.iri) { this.w = this.rPrev = c.R * 0.38; this.p = 0.4; }
   }
   // Apple Pencil: how far it lies down (0 upright … 1 flat) and which way (radians on the page)

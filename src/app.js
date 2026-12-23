@@ -498,7 +498,7 @@ function frame() {
   acc += Math.min(0.1, (now - lastT) / 1000); lastT = now;
   if (brush && stab) stabAdvance(now);
   if (brush) brush.update(now, false);
-  if (brush && brush.nb && brush.nb.ink && Math.abs(brush.L - dip.shown) > 0.02) paintDip(brush.L);
+  if (brush && brush.nb && brush.nb.ink && Math.abs(brush.L - dip.shown) > 0.02) dipLevel(brush.L);
   if (play.on) playTick(now);
   if (brush && S.feel.hud) { const h = $('hud'); h.hidden = false; h.textContent = `${Math.round(brush.vmm)} mm/秒 ・ 太さ ${Math.round(brush.p * 100)}% ・ 溜め ${Math.round(brush.press * 100)}%`; }
   let n = 0;
@@ -957,10 +957,11 @@ const nbToggles = NB_KEYS.map(k => toggle('nb_' + k, () => S.nb[k], v => { S.nb[
 toggle('autoDip', () => S.autoDip, v => { S.autoDip = v; if (v && dip.L < 0.5) { dip.L = 1; dipNote(); } save(); paintDip(); });
 const nbAll = (v) => { NB_KEYS.forEach(k => { S.nb[k] = v; $('nb_' + k).setAttribute('aria-checked', v); }); save(); nbPaint(); };
 $('nbOn').addEventListener('click', () => nbAll(true)); $('nbOff').addEventListener('click', () => nbAll(false));
+const dipLevel = (L) => { dip.shown = L; $('dipInk').style.transform = `translateY(${(9.5 + (1 - L) * 27).toFixed(1)}px)`; }; // a full brush is inked to about 八分目
 function paintDip(L = dip.L) {
-  const nb = nbOf(S), b = $('dipBtn'); b.hidden = !(nb && nb.ink); dip.shown = L;
+  const nb = nbOf(S), b = $('dipBtn'); b.hidden = !(nb && nb.ink);
   // the brush tip holds the ink: as it runs out, bare hair shows from the top down. The stone never runs low.
-  $('dipInk').style.transform = `translateY(${((1 - L) * 36).toFixed(1)}px)`;
+  dipLevel(L);
   b.style.setProperty('--ink', swatchColor(inkA()));
   $('dipT').textContent = S.autoDip ? '自動補充' : '墨を継ぐ';
   b.setAttribute('aria-label', `墨を継ぐ（筆の墨 残り${Math.round(L * 100)}%${S.autoDip ? '、自動補充オン' : ''}）`);

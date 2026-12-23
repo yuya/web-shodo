@@ -38,7 +38,8 @@ window.__kz = {
     let k = 1;
     const tEnd = tUp ?? pts[pts.length - 1][2];
     for (let tv = pts[0][2]; tv <= tEnd; tv += 1000 / 60) {
-      while (k < pts.length && pts[k][2] <= tv) { const [x, y] = P(pts[k]); b.add(x, y, T0 + pts[k][2], opt.pen ? (pts[k][3] ?? 0.5) : -1); k++; }
+      const late = (opt.stall || []).some(([f, u]) => tv > f && tv < u); // a busy phone: moves arrive late, all at once
+      while (!late && k < pts.length && pts[k][2] <= tv) { const [x, y] = P(pts[k]); b.add(x, y, T0 + pts[k][2], opt.pen ? (pts[k][3] ?? 0.5) : -1); k++; }
       b.update(T0 + tv, false);
       eng.step(rand, scratch);
     }

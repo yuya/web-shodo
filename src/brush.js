@@ -46,7 +46,7 @@ class Brush {
     this.pts.push({ x, y, t, p: pr });
   }
   update(now, final) {
-    const pts = this.pts;
+    const pts = this.pts, c0 = this.c;
     while (this.k + 1 < pts.length) {
       const i = this.k, next = i + 2 < pts.length;
       if (!next && !final && now - pts[i + 1].t < 30) break;
@@ -54,7 +54,10 @@ class Brush {
       this.k++;
     }
     const tEnd = now - 16;
-    if (!final && this.k === pts.length - 1 && tEnd - this.tProc > 8) {
+    // A busy phone hands moves over late. A finger that was travelling isn't taken to have stopped until it
+    // has been quiet for a while (the time is made up then), or every hitch would press a blot into the line.
+    const quiet = this.vmm > (c0.feel ? c0.feel.thick : 8) ? 64 : 8;
+    if (!final && this.k === pts.length - 1 && tEnd - this.tProc > quiet) {
       // resting on the paper: ink keeps flowing into it
       let rest = Math.min(tEnd - this.tProc, 120) / 1000;
       if (tEnd - this.tProc > 120) this.tProc = tEnd - 120;
@@ -66,7 +69,9 @@ class Brush {
     const c = this.c, chord = Math.hypot(P2.x - P1.x, P2.y - P1.y);
     const maxStep = Math.max(1.2, 0.33 * this.rPrev);
     const n = clamp(Math.ceil(chord / maxStep), 1, 160);
-    const T = Math.max(P2.t - this.tProc, 0.6) / 1000;
+    // The time this stretch took. When a move came late and its time was already spent resting, it still gets
+    // the pace the finger really had: squeezed into an instant it would leave hardly any ink (a grey gap).
+    const t0 = this.tProc, T = Math.max(P2.t - t0, Math.min(P2.t - P1.t, 50), chord / c.simPerCss / 8, 0.6) / 1000;
     // a sharp, fast turn flings ink outward (はね)
     if (i > 0 && c.splat > 0 && this.L > 0.45) {
       const ax = P1.x - P0.x, ay = P1.y - P0.y, bx = P2.x - P1.x, by = P2.y - P1.y;
@@ -92,6 +97,7 @@ class Brush {
       const pr = P1.p < 0 ? -1 : P1.p + (P2.p - P1.p) * (j / n);
       this._sub(q.x, q.y, T / n, pr, null);
     }
+    this.tProc = Math.max(t0, P2.t); // back in step with the finger's own clock
   }
   _fxDue(all) {
     const f = this.c.fxPlay, k = this.c.ppm;
