@@ -152,7 +152,8 @@ function strokeCfg(pen, St = S, E = eng, simPerCss = E.W / view.rect.w) {
   // centimetres.) Strokes recorded before this keep the old measure, to replay as they were written.
   const long = !!nb && (St === S || St.inkV >= 2), area = B.cap * Rmm * Rmm * (0.7 + 2.3 * St.amount);
   // かすれ: up to the middle of the slider as it always was; the upper half opens onto a wild dry brush (飛白)
-  const wild = !!nb && nb.kasure && (St === S || St.inkV >= 3) ? Math.pow(clamp((St.kasure - 0.5) / 0.5, 0, 1), 0.8) : 0;
+  const kx = clamp((St.kasure - 0.5) / 0.5, 0, 1); // inkV 3 rose more slowly; 4 opens up early in the upper half, with the same maximum
+  const wild = !nb || !nb.kasure ? 0 : St === S || St.inkV >= 4 ? Math.pow(kx, 0.28) : St.inkV === 3 ? Math.pow(kx, 0.8) : 0;
   return {
     wild, long, R: Rmm * E.ppm, tip: B.tip, aniso: 1, angle: 0.6, cap: long ? Math.max(area, 1.2 * Rmm * (1000 + 1400 * St.amount)) : area, // 多め ≈ a whole long stroke of 太筆 across the 半紙
     lanes: clamp(2 * Rmm * B.lanes, 6, 90), rough: (0.25 + 0.016 * Rmm) * E.ppm,
@@ -1495,7 +1496,7 @@ function tlSettingsSafe(s0, paper) {
     kasure: num(s.kasure, 0, 1, DEF.kasure), splatter: !!s.splatter, drops: !!s.drops, vertical: !!s.vertical, harai: s.harai !== false,
     feel: { thick: num(f.thick, 1, 80, 8), fast: num(f.fast, 20, 3000, 250), min: num(f.min, 0.1, 1, 0.45), press: num(f.press, 0.1, 5, 1.6), wet: num(f.wet, 0, 2, 0.5), lean: num(f.lean, 0, 1, 0.85),
       inDep: num(f.inDep, 0, 8, 3), rKeep: num(f.rKeep, 0, 1, 0.7), rLen: num(f.rLen, 0.05, 0.6, 0.2), rTurn: num(f.rTurn, 0, 0.8, 0.22) },
-    ...(s.nb && typeof s.nb === 'object' ? { nb: Object.fromEntries(NB_KEYS.map(k => [k, s.nb[k] === true])), load: num(s.load, 0, 1, 1), inkV: s.inkV === 3 || s.inkV === 2 ? s.inkV : 1 } : {}),
+    ...(s.nb && typeof s.nb === 'object' ? { nb: Object.fromEntries(NB_KEYS.map(k => [k, s.nb[k] === true])), load: num(s.load, 0, 1, 1), inkV: [2, 3, 4].includes(s.inkV) ? s.inkV : 1 } : {}),
   };
 }
 async function tlUnpack(blob) {
