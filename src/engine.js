@@ -158,13 +158,15 @@ void main(){
   float gate=smoothstep(th-0.035,th+0.035,n*0.82+P.b*0.18);
   if(uKas>0.5){
     // かすれ (new brush): hairs gather and split as they go, drag in patches, and skip over the paper's grain
-    float s=arc/uRough, g=(u*0.5+0.5)*uLanes*0.8;
+    float wild=uKas-1.0, s=arc/uRough*(1.0-0.45*wild), g=(u*0.5+0.5)*uLanes*(0.8+0.35*wild);
     g+=(vn(s*0.013+uSeed*2.3)-0.5)*3.0+(vn(s*0.045+u*1.7+uSeed*6.1)-0.5)*1.6;
     float hair=vn(g+uSeed*11.0)*0.5+vn(g*2.3+(vn(s*0.09+uSeed)-0.5)*1.4+uSeed*4.7)*0.32+vn(g*5.7+s*0.02+uSeed*2.9)*0.18;
     float patch_=vn(s*0.05+u*1.3+uSeed*8.0)*0.6+vn(s*0.16+u*2.6+uSeed*5.0)*0.4;
     float grain=clamp(P.r*0.9+P.b*0.35+(P.g-0.5)*0.4,0.0,1.0);
     float m=clamp((hair*0.52+patch_*0.2+grain*0.28-0.5)*2.1+0.5,0.0,1.0);
-    float t2=dry*(0.72+0.3*u*u)+dry*dry*0.22-0.13+smoothstep(0.8,1.0,abs(u))*0.55*dry;
+    // wild: long torn streaks — clumps of hair part from each other and the outer ones run on alone
+    if(wild>0.0) m=mix(m,clamp((hair*0.44+vn(g*0.42+uSeed*3.3+(vn(s*0.02+uSeed)-0.5)*1.2)*0.24+patch_*0.1+grain*0.22-0.5)*2.5+0.5,0.0,1.0),wild);
+    float t2=dry*(0.72+0.3*u*u)+dry*dry*0.22-0.13+smoothstep(0.8-0.25*wild,1.0,abs(u))*0.55*dry;
     gate=smoothstep(t2-0.07,t2+0.07,m);
   }
   float aa=clamp((1.0-rho)*Rm+0.5,0.0,1.0);
@@ -673,7 +675,7 @@ class InkEngine {
     gl.bindVertexArray(this.vSeg);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.segBuf);
     gl.bufferData(gl.ARRAY_BUFFER, segs.subarray(0, n * 16), gl.STREAM_DRAW);
-    const u = { uSim: [this.W, this.H], uPad: st.rough * 1.5 + 2, uAniso: st.aniso, uM: { m: M }, uE1: [c, s], uAx: [sa, sb], uLanes: st.lanes, uSeed: st.seed, uTau: st.tau, uRough: st.rough, uWK: st.wk, uWmax: this.params.wmax || 2.3, uWet: st.wet, uMode: 0, uKas: st.kasNew ? 1 : 0 };
+    const u = { uSim: [this.W, this.H], uPad: st.rough * 1.5 + 2, uAniso: st.aniso, uM: { m: M }, uE1: [c, s], uAx: [sa, sb], uLanes: st.lanes, uSeed: st.seed, uTau: st.tau, uRough: st.rough, uWK: st.wk, uWmax: this.params.wmax || 2.3, uWet: st.wet, uMode: 0, uKas: +st.kasNew || 0 };
     // pass 1: crisp coverage (screen blend keeps it ≤ 1)
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbC); gl.viewport(0, 0, this.W, this.H);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE_MINUS_DST_COLOR, gl.ONE);

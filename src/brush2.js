@@ -10,7 +10,7 @@ const makeBrush = (e, c, ...a) => c.nb ? new Brush2(e, c, ...a) : new Brush(e, c
 class Brush2 extends Brush {
   constructor(eng, c, x, y, t, pr, area) {
     super(eng, c, x, y, t, pr, area);
-    this.nb = c.nb; this.lean = LEAN; this.tk = 0; this.trail = []; this.edgeAt = null; this.edgeT = 0; this.landInk = false; this.turn = 0; this.rdRun = 0; this.rdNow = 0; this.bend = 0;
+    this.nb = c.nb; this.lean = LEAN; this.tk = 0; this.trail = []; this.edgeAt = null; this.edgeT = 0; this.landInk = false; this.dryNow = 0; this.turn = 0; this.rdRun = 0; this.rdNow = 0; this.bend = 0;
     if (this.nb.kasure) this.dPrev = clamp(c.kas * 1.15 * Math.pow(smooth(c.long ? 0.45 : 0.62, 0, this.L), 1.2), 0, 1); // a dry brush lands dry, not with a black dot
     if (this.nb.iri) { this.w = this.rPrev = c.R * 0.48; this.p = 0.5; }
   }
@@ -58,7 +58,7 @@ class Brush2 extends Brush {
     this._cap(Q[0], Q[1], X + ox * k, Y + oy * k, W * 0.95, rr);
   }
   _sub(x1, y1, dt, penP, lift) {
-    const c = this.c, nb = this.nb, x0 = this.pos[0], y0 = this.pos[1];
+    const c = this.c, nb = this.nb, W = c.wild || 0, x0 = this.pos[0], y0 = this.pos[1];
     if (c.fxPlay) this._fxDue(false);
     const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
     this.v += (len / Math.max(dt, 1e-4) / c.simPerCss - this.v) * (1 - Math.exp(-dt / 0.03));
@@ -84,7 +84,7 @@ class Brush2 extends Brush {
     }
     const rd = c.harai ? this.rdNow : 0;
     // 太い細いの幅: long strokes may thin to about a third; short ones keep the sturdier body
-    const wide = nb.range ? smooth(2 * c.R, 6 * c.R, this.arc) : 0, min = F.min + (Math.min(F.min, 0.36) - F.min) * wide;
+    const wide = nb.range ? smooth(2 * c.R, 6 * c.R, this.arc) : 0, min = F.min + (Math.min(F.min, 0.36 + 0.24 * W) - F.min) * wide;
     if (lift) this.p = lift.p;
     else {
       let pt;
@@ -113,8 +113,17 @@ class Brush2 extends Brush {
       if (this.arc > 1.2 * c.R && len > 0) this.body = body > 0 ? body + (r - body) * Math.min(1, len / ((r > body ? 6 : 3) * c.R)) : r; // slow to believe it got thicker: a pause at a fold isn't a new width
       if (this.landed) lh = r * 0.78 * (F.lean ?? 0.85);
     }
-    let wantDry = nb.kasure ? c.kas * (0.75 * smooth(300, 2400, this.v) + 1.15 * Math.pow(smooth(c.long ? 0.45 : 0.62, 0, this.L), 1.2)) : c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.4, 0.02, this.L));
-    const dry = clamp(wantDry + 0.45 * this.tk + (lift ? lift.prog * 0.6 : 0) - 0.04, 0, 1);
+    let wantDry = nb.kasure
+      ? c.kas * ((0.75 + 0.15 * W) * smooth(300 - 210 * W, 2400 - 1500 * W, this.v) + 1.15 * Math.pow(smooth(c.long ? 0.45 + 0.2 * W : 0.62, 0, this.L), 1.2))
+      : c.kas * (0.8 * smooth(520, 2500, this.v) + 1.2 * smooth(0.4, 0.02, this.L));
+    if (W > 0) {
+      // 潤渇: the pool of a landing stays black and the dryness builds as the brush runs, lingering a little
+      // once it slows; and it stops short of nothing, so a character stays readable however wild it gets
+      wantDry = Math.min(wantDry, 1 - 0.22 * W) * (1 - W + W * smooth(0.4 * c.R, 3.8 * c.R, this.arc));
+      const ease = Math.min(1, len / (c.R * (wantDry > this.dryNow ? 1 : 2.2)) + dt * 5);
+      this.dryNow += (wantDry - this.dryNow) * ease; wantDry += (this.dryNow - wantDry) * W;
+    }
+    const dry = clamp(wantDry + 0.45 * this.tk + (lift ? lift.prog * (0.6 - 0.15 * W) : 0) - 0.04, 0, 1);
     const flow = c.flow * (0.18 + 0.82 * Math.pow(this.L, 0.7)) * (0.5 + 0.5 * this.p) * (F.wet + (1 - F.wet) * smooth(0, F.thick, this.vmm)) * (len < 0.12 * c.R ? 0.06 + 0.94 * Math.exp(-this.still / 0.12) : 1);
     this.L = Math.max(0, this.L - (2 * r * len + Math.PI * r * r * dt * 2.2) / (c.ppm * c.ppm) * (0.35 + 0.65 * flow / c.flow) / c.cap);
     if (this.n >= 1024) this._flush();
@@ -157,7 +166,7 @@ class Brush2 extends Brush {
     const before = j > i0 ? run / Math.max(8, a.t - pts[i0].t) * 1000 : sp;
     // A 横画 ends in a stop: lifted off in passing it closes short, and doesn't trail a needle.
     const flat = smooth(0.94, 0.985, ux), keep = smooth(0.45, 0.95, sp / Math.max(before, 1));
-    const carry = sp * 0.125 * keep * (1 - 0.45 * flat) / r1; // in half-widths of the stroke
+    const carry = sp * 0.125 * (1 + 0.3 * (c.wild || 0)) * keep * (1 - 0.45 * flat) / r1; // in half-widths of the stroke
     const own = right ? nb.migi : nb.harai, flick = spCss > thr || (right && spCss > thr * 0.6);
     if (pts.length > 2 && flick && (own ? carry > 0.75 : sp > R * 3.4)) {
       let len, prof, turn = right ? -c.feel.rTurn * rdEnd : 0, pd = right ? 0.5 : 0.75;
