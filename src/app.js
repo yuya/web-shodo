@@ -340,6 +340,15 @@ function sealMask(W, H, k) {
   x.globalCompositeOperation = 'destination-over'; x.globalAlpha = 1; x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
   return c;
 }
+// the sample beside 印の文字: the very seal that goes on the sheet
+function paintSealPrev() {
+  if (!S.seal.on || PLAY_ID) return;
+  const k = { w: 100, h: 100 }, b = sealBox(k), c = $('sealPrev'), n = c.width, W = Math.round(n * k.w / b.s), sc = W / k.w, x = c.getContext('2d');
+  x.clearRect(0, 0, n, n); x.drawImage(sealMask(W, W, k), -(b.cx - b.s / 2) * sc, -(b.cy - b.s / 2) * sc);
+  const id = x.getImageData(0, 0, n, n), a = id.data;
+  for (let i = 0; i < a.length; i += 4) { a[i + 3] = a[i]; a[i] = 184; a[i + 1] = 58; a[i + 2] = 40; }
+  x.putImageData(id, 0, 0);
+}
 function mulberryApp(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 async function sealFontReady() {
   if (!S.seal.on) return;
@@ -436,6 +445,7 @@ async function drawGuide() {
     }
   }
   eng.setGuide(cv);
+  paintSealPrev();
   if (!PLAY_ID) eng.setSeal(S.seal.on ? sealMask(eng.W, eng.H, k) : null); // the replay presses it itself, at the end
   needDraw = true; kick();
   paintPreview();
@@ -979,19 +989,20 @@ toggle('sHarai', () => S.harai, v => { S.harai = v; save(); });
 toggle('sSplatter', () => S.splatter, v => { S.splatter = v; save(); });
 toggle('sDrops', () => S.drops, v => { S.drops = v; save(); });
 toggle('sVertical', () => S.vertical, v => { S.vertical = v; save(); if (eng) eng.setVertical(v); });
-// 初期設定に戻す: お手本 (text, name, seal, typeface, layout) / 墨と筆 (everything in 墨と紙 but the paper)
+// 初期設定に戻す: お手本 (text, name, typeface, layout) / 墨・筆・印 (everything in its sheet but the paper)
 const clone = (o) => JSON.parse(JSON.stringify(o));
 $('gReset').addEventListener('click', () => {
-  S.guide = clone(DEF.guide); S.seal = clone(DEF.seal); save();
-  $('gText').value = S.guide.text; $('gName').value = S.guide.name; $('sealText').value = S.seal.text;
-  (PAINTS.guideSheet || []).forEach(p => p()); paintSealRows(); chipsPaint(); paintFontList(); drawGuide();
+  S.guide = clone(DEF.guide); save();
+  $('gText').value = S.guide.text; $('gName').value = S.guide.name;
+  (PAINTS.guideSheet || []).forEach(p => p()); chipsPaint(); paintFontList(); drawGuide();
   toast('お手本を初期設定に戻しました');
 });
 $('sReset').addEventListener('click', () => {
   for (const k of ['density', 'amount', 'kasure', 'bleed', 'stab', 'harai', 'splatter', 'drops', 'vertical', 'inkRun', 'autoRefill']) S[k] = clone(DEF[k]);
+  S.seal = clone(DEF.seal); $('sealText').value = S.seal.text; paintSealRows(); drawGuide();
   S.feel = clone(DEF.feel); $('fPreset').value = S.feel.preset; save();
   dip.L = 1; (PAINTS.setSheet || []).forEach(p => p()); paintFeelValues(); nbPaint(); if (eng) eng.setVertical(S.vertical);
-  toast('墨と筆を初期設定に戻しました');
+  toast('墨・筆・印を初期設定に戻しました');
 });
 const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + ' 紙を変えると、いま書いている作品は消えます。'; };
 // each paper drawn to one common scale (the tallest, 書初, 44 px high), so the sizes compare at a glance

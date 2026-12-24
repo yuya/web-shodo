@@ -85,6 +85,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .consent li{margin:0 0 5px}
 .consent li::marker{color:var(--label-3)}
 #shareConsent{margin-bottom:16px}
+#sealTextRow{position:relative;padding-right:84px}#sealPrev{position:absolute;right:16px;top:50%;width:56px;height:56px;margin-top:-28px;padding:5px;border-radius:8px;background:#f5f3ec;box-shadow:0 0 0 .5px var(--sep)}
 #sealWarn{margin:12px 6px 0;font:700 13px/1.5 var(--font);color:var(--accent-text)}
 .consent a{color:inherit}
 .about .txt{padding:12px 16px}
@@ -213,7 +214,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
       <div class="inks" id="inks" role="radiogroup" aria-label="墨の色"></div>
       <button class="tb" id="paperBtn" aria-label="用紙" aria-haspopup="menu" aria-expanded="false"><span class="pv" id="paperIcon" aria-hidden="true"></span><span id="paperName">半紙</span></button>
       <button class="tb" id="guideBtn" aria-label="お手本を設定"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12 6.5v4.5M9.5 8.5h5M12 13.5v4"/></svg>お手本</button>
-      <button class="tb" id="setBtn" aria-label="墨と紙の設定"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>設定</button>
+      <button class="tb" id="setBtn" aria-label="墨・紙・印の設定"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>設定</button>
     </div>
   </footer>
 </div>
@@ -358,13 +359,6 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       <div class="r col"><label for="gText">お手本の文字（縦書き）</label><textarea class="field ta" id="gText" rows="2" enterkeyhint="enter" maxlength="20" autocomplete="off" spellcheck="false" placeholder="例：初日の出"></textarea><span class="hint">改行したところで次の行に移ります</span><div class="chips" id="gChips"></div></div>
       <div class="r col"><label for="gName">名前（左下に小さく入ります）</label><input class="field" id="gName" maxlength="14" autocomplete="off" enterkeyhint="done" placeholder="例：小六 山田花子"></div>
     </div>
-    <p class="gh">落款（印）</p>
-    <div class="grp">
-      <div class="r"><span id="sealOnL">印を押す</span><button class="sw2" role="switch" id="sealOn" aria-labelledby="sealOnL"></button></div>
-      <div class="r col" id="sealTextRow"><label for="sealText">印の文字（1〜4文字）</label><input class="field" id="sealText" maxlength="4" autocomplete="off" enterkeyhint="done" placeholder="空欄なら名前から"></div>
-      <div class="r" id="sealStyleRow"><span id="sealStyleL">彫り方</span><div class="seg sm" id="sealStyle" role="radiogroup" aria-labelledby="sealStyleL"></div></div>
-    </div>
-    <p class="foot">紙の左下、名前の下に朱色の印が押されます。お手本と違って、保存・共有する画像にも入ります。白文は文字が白く抜け、朱文は文字が赤く出ます。</p>
     <p class="gh" id="gFontL">書体</p>
     <div class="grp fonts" id="gFontList" role="radiogroup" aria-labelledby="gFontL"></div>
     <p class="gh">見え方</p>
@@ -381,7 +375,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 
 <section class="sheet" id="setSheet" role="dialog" aria-modal="true" aria-labelledby="sT" hidden>
   <div class="grab" aria-hidden="true"></div>
-  <div class="sh"><h2 id="sT">墨と紙</h2><button class="done" data-close>完了</button></div>
+  <div class="sh"><h2 id="sT">墨・紙・印</h2><button class="done" data-close>完了</button></div>
   <div class="sb">
     <p class="gh">墨</p>
     <div class="grp">
@@ -414,7 +408,14 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <p class="gh" id="sPaperGh">用紙</p>
     <div class="grp"><div class="seg papers" id="sPaper" role="radiogroup" aria-labelledby="sPaperGh"></div></div>
     <p class="foot" id="paperNote"></p>
-    <button class="btn sec reset" id="sReset">墨と筆を初期設定に戻す</button>
+    <p class="gh">落款（印）</p>
+    <div class="grp">
+      <div class="r"><span id="sealOnL">印を押す</span><button class="sw2" role="switch" id="sealOn" aria-labelledby="sealOnL"></button></div>
+      <div class="r col" id="sealTextRow"><canvas id="sealPrev" width="104" height="104" aria-hidden="true"></canvas><label for="sealText">印の文字（1〜4文字）</label><input class="field" id="sealText" maxlength="4" autocomplete="off" enterkeyhint="done" placeholder="空欄ならお手本の名前から"></div>
+      <div class="r" id="sealStyleRow"><span id="sealStyleL">彫り方</span><div class="seg sm" id="sealStyle" role="radiogroup" aria-labelledby="sealStyleL"></div></div>
+    </div>
+    <p class="foot">紙の左下に朱色の印が押されます。保存・共有する画像にも入ります。白文は文字が白く抜け、朱文は文字が赤く出ます。</p>
+    <button class="btn sec reset" id="sReset">墨・筆・印を初期設定に戻す</button>
     <p class="foot">用紙はそのままです（変えると作品が消えるため）。</p>
     <div id="devFeel" hidden>
     <p class="gh">描き方（開発用）</p>
