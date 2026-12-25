@@ -28,7 +28,7 @@ class Brush {
     this.rPrev = c.R * c.tip; this.dPrev = 0; this.dir = [0.8, 0.6]; this.angPrev = null;
     this.buf = new Float32Array(16 * 1024); this.n = 0;
     this.sbuf = new Float32Array(16 * 128); this.sn = 0;
-    eng.beginStroke({ A: c.A, dens: c.dens, wet: c.wet, wk: c.wk, tau: c.tau, lanes: c.lanes, rough: c.rough, aniso: c.aniso, angle: c.angle, seed: c.seed, kasNew: c.nb && c.nb.kasure ? 1 + (c.wild || 0) : 0 });
+    eng.beginStroke({ metal: c.metal || 0, A: c.A, dens: c.dens, wet: c.wet, wk: c.wk, tau: c.tau, lanes: c.lanes, rough: c.rough, aniso: c.aniso, angle: c.angle, seed: c.seed, kasNew: c.nb && c.nb.kasure ? 1 + (c.wild || 0) : 0 });
     // a replay re-plays the recorded drops and splashes (c.fxPlay) instead of rolling new ones
     this.fxi = 0;
     if (!c.fxPlay && c.dropChance > 0 && c.rand() < c.dropChance) this._drop();
@@ -221,7 +221,7 @@ class Brush {
     if (this.fxLog && this.fxLog.length < 200) { const k = 1 / c.ppm; this.fxLog.push([x0 * k, y0 * k, x1 * k, y1 * k, r * k, water, crisp, lobes, amp, this.tProc - this.t0, sv]); }
     s[o] = x0; s[o + 1] = y0; s[o + 2] = x1; s[o + 3] = y1;
     s[o + 4] = r; s[o + 5] = water; s[o + 6] = crisp; s[o + 7] = sv;
-    s[o + 8] = lobes; s[o + 9] = amp; s[o + 10] = 0; s[o + 11] = 0;
+    s[o + 8] = lobes; s[o + 9] = amp; s[o + 10] = c.metal || 0; s[o + 11] = 0;
     s[o + 12] = c.A[0] * c.dens; s[o + 13] = c.A[1] * c.dens; s[o + 14] = c.A[2] * c.dens; s[o + 15] = c.wetK;
     this.sn++;
   }

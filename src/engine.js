@@ -4,6 +4,8 @@
      W  wet layer   rgb = pigment in suspension (absorbance), a = free water
      D  dry layer   rgb = pigment bound to fibres (absorbance), a = paper dampness
      C  coverage of the stroke being written (R8)
+     M  metal       r = 金・銀 lying on the sheet (opacity), g = the silver part of it. Opaque and heavy: it hides
+                    what is under it, does not spread with the water, and ink written over it hides it in turn
      P  paper       r = fibre, g = formation (cloud), b = grain, a = laid lines
    Undo: copy-on-write 32 px tiles into an atlas, one record per stroke.
    ============================================================ */
@@ -86,6 +88,9 @@ const FS_SAVE = GLH + `
 in vec2 vOff; uniform sampler2D uW,uD;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 void main(){ivec2 s=ivec2(floor(gl_FragCoord.xy+vOff));o0=texelFetch(uW,s,0);o1=texelFetch(uD,s,0);}`;
+const FS_COPY = GLH + `
+in vec2 vOff; uniform sampler2D uI; out vec4 o;
+void main(){o=texelFetch(uI,ivec2(floor(gl_FragCoord.xy+vOff)),0);}`;
 
 const FS_RESTORE = GLH + `
 in vec2 vOff; uniform sampler2D uAW,uAD;
@@ -95,6 +100,10 @@ void main(){ivec2 s=ivec2(floor(gl_FragCoord.xy+vOff));vec4 w=texelFetch(uAW,s,0
 const FS_MERGE = GLH + `
 uniform sampler2D uC; uniform vec3 uA; out vec4 o;
 void main(){float c=texelFetch(uC,ivec2(gl_FragCoord.xy),0).r;o=vec4(uA*c,0.0);}`;
+/* a finished stroke onto the metal layer (blended over): uM = opacity as metal, its silver part, opacity as ink */
+const FS_METAL = GLH + `
+uniform sampler2D uC; uniform vec3 uM; out vec4 o;
+void main(){float c=texelFetch(uC,ivec2(gl_FragCoord.xy),0).r;o=vec4(c*uM.x,c*uM.x*uM.y,0.0,c*max(uM.x,uM.z));}`;
 
 /* brush segment: analytic contact time of a moving (elliptic) footprint,
    bristle lanes for かすれ, fibre-ragged edges */
@@ -197,7 +206,7 @@ void main(){
 }`;
 const FS_SPLAT = GLH + `
 in vec2 vQ; flat in vec4 vA; flat in vec4 vB; flat in vec4 vC; flat in vec4 vD;
-uniform sampler2D uP; uniform vec2 uSim;
+uniform sampler2D uP; uniform vec2 uSim; uniform float uMetal;
 layout(location=0) out vec4 oW; layout(location=1) out vec4 oD;
 void main(){
   vec2 p0=vA.xy,p1=vA.zw,pa=vQ-p0,ba=p1-p0;
@@ -211,28 +220,43 @@ void main(){
   if(prof<=0.0) discard;
   float core=1.0-0.35*clamp(dist/max(r,1e-3),0.0,1.0);
   float wa=vB.y*prof*core;
+  if(uMetal>0.5){ // the same drop on the metal layer: vC.z = 1 金, 2 銀, 0 ink
+    float a=min(vB.z*1.1,1.0)*prof,k=vC.z>0.5?a:0.0;
+    oW=vec4(k,vC.z>1.5?k:0.0,0.0,vC.z>0.5?a:a*(1.0-exp(-(vD.r+vD.g+vD.b)/3.0))); oD=vec4(0.0); return;
+  }
   oW=vec4(vD.rgb*vD.a*wa,wa);
   oD=vec4(vD.rgb*vB.z*prof,0.0);
 }`;
 
 /* keep/restore the sheet between visits: total pigment → 8-bit (A = -2·ln(1-e)) */
 const FS_ENC = GLH + `
-uniform sampler2D uW,uD; out vec4 o;
-void main(){ ivec2 q=ivec2(gl_FragCoord.xy); vec3 A=max(texelFetch(uD,q,0).rgb+texelFetch(uW,q,0).rgb,0.0);
+uniform sampler2D uW,uD,uMt; uniform float uH; out vec4 o;
+void main(){ ivec2 q=ivec2(gl_FragCoord.xy);
+  if(gl_FragCoord.y>uH){ o=vec4(texelFetch(uMt,q-ivec2(0,int(uH)),0).rg,0.0,1.0); return; } // a sheet with 金・銀: twice as tall, the metal after the ink
+  vec3 A=max(texelFetch(uD,q,0).rgb+texelFetch(uW,q,0).rgb,0.0);
   o=vec4(1.0-exp(-0.5*A),1.0); }`;
 const FS_DEC = GLH + `
-uniform sampler2D uI; uniform vec2 uSim;
+uniform sampler2D uI; uniform vec2 uSim; uniform float uMetal,uTwo;
 layout(location=0) out vec4 oW; layout(location=1) out vec4 oD;
-void main(){ vec3 e=min(texture(uI,gl_FragCoord.xy/uSim).rgb,vec3(0.996));
+void main(){
+  vec2 uv=gl_FragCoord.xy/uSim;
+  if(uTwo>0.5){ float h=0.75/float(textureSize(uI,0).y); uv.y=uMetal>0.5?0.5+max(uv.y*0.5,h):min(uv.y*0.5,0.5-h); }
+  if(uMetal>0.5){ oW=uTwo>0.5?vec4(texture(uI,uv).rg,0.0,1.0):vec4(0.0); oD=vec4(0.0); return; }
+  vec3 e=min(texture(uI,uv).rgb,vec3(0.996));
   oW=vec4(0.0); oD=vec4(-2.0*log(1.0-e),0.0); }`;
 const VS_FULL = GLH + `void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
 /* screen: desk, paper, お手本 seen through the paper, ink, wet sheen */
 const FS_COMP = GLH + GLHASH + `
-uniform sampler2D uW,uD,uC,uP,uG,uS;
+uniform sampler2D uW,uD,uC,uP,uG,uS,uMt;
 uniform vec2 uCanvas,uSim; uniform vec4 uRect;
 uniform vec3 uStrokeA,uPaper,uBg,uGuideTint;
-uniform float uGuide,uGrid,uShadow,uMode,uBorder,uDark,uSeal,uUnify,uMatte;
+uniform float uGuide,uGrid,uShadow,uMode,uBorder,uDark,uSeal,uUnify,uMatte,uHasM; uniform vec3 uMet;
 out vec4 o;
+vec2 met(vec2 uv){ // 金・銀 on the sheet, with the stroke being written
+  vec2 m=texture(uMt,uv).rg;
+  if(uMode<0.5){float c=texture(uC,uv).r;m=m*(1.0-c*max(uMet.x,uMet.z))+c*uMet.x*vec2(1.0,uMet.y);}
+  return m;
+}
 vec3 srgb(vec3 c){c=clamp(c,0.0,1.0);return mix(c*12.92,1.055*pow(c,vec3(1.0/2.4))-0.055,step(0.0031308,c));}
 void main(){
   vec2 fc=vec2(gl_FragCoord.x,uCanvas.y-gl_FragCoord.y);
@@ -280,6 +304,22 @@ void main(){
     vec3 hv=normalize(normalize(vec3(-0.42,-0.58,0.7))+vec3(0.0,0.0,1.0));
     float sp=pow(max(dot(n,hv),0.0),48.0)*smoothstep(0.03,0.32,wet);
     c+=(vec3(0.36)*sp+vec3(0.03)*smoothstep(0.08,0.7,wet)*dens)*(1.0-uMatte);
+  }
+  // 金・銀: fine metal flakes in glue. A slow sheen across the sheet, flakes that catch the light one by one,
+  // and a slightly raised edge, lit from the upper left; the shaded side also keeps silver readable on white
+  if(uHasM>0.5){
+    vec2 m=met(uv);
+    if(m.x>0.003){
+      vec2 e=1.4/uSim, mm=uv*uSim/uSim.x;
+      vec2 g=vec2(met(uv-vec2(e.x,0.0)).x-met(uv+vec2(e.x,0.0)).x,met(uv-vec2(0.0,e.y)).x-met(uv+vec2(0.0,e.y)).x);
+      float rim=clamp(-0.59*g.x-0.81*g.y,-1.0,1.0);
+      float flake=h2(ivec2(floor(uv*uSim))),sheen=0.5+0.5*sin(dot(mm,vec2(5.2,3.6))*1.6+(P.g-0.5)*3.0);
+      float t=0.47+0.46*(sheen-0.5)+0.28*(P.g-0.5)+0.26*(flake-0.5)+0.40*rim-0.10*length(g)+smoothstep(0.975,1.0,flake)*0.5*sheen;
+      t=clamp(t,0.0,1.0);
+      vec3 au=t<0.5?mix(vec3(0.17,0.085,0.008),vec3(0.50,0.28,0.035),t*2.0):mix(vec3(0.50,0.28,0.035),vec3(0.95,0.73,0.30),t*2.0-1.0);
+      vec3 ag=t<0.5?mix(vec3(0.07,0.078,0.09),vec3(0.27,0.285,0.31),t*2.0):mix(vec3(0.27,0.285,0.31),vec3(0.82,0.85,0.88),t*2.0-1.0);
+      c=mix(c,mix(au,ag,clamp(m.y/m.x,0.0,1.0)),m.x);
+    }
   }
   // 落款: the seal is pressed last, in vermilion paste that takes the paper's grain; ink under it shows through
   if(uSeal>0.5){
@@ -361,6 +401,7 @@ class InkEngine {
     const P = (vs, fs) => this._prog(vs, fs);
     this.pSim = P(VS_TILE, FS_SIM); this.pFlush = P(VS_TILE, FS_FLUSH); this.pSave = P(VS_TILE, FS_SAVE);
     this.pRestore = P(VS_TILE, FS_RESTORE); this.pMerge = P(VS_TILE, FS_MERGE);
+    this.pMetal = P(VS_TILE, FS_METAL); this.pCopy = P(VS_TILE, FS_COPY);
     this.pStamp = P(VS_STAMP, FS_STAMP); this.pSplat = P(VS_SPLAT, FS_SPLAT); this.pComp = P(VS_FULL, FS_COMP);
     this.pEnc = P(VS_FULL, FS_ENC); this.pDec = P(VS_FULL, FS_DEC);
     this.quad = gl.createBuffer();
@@ -439,6 +480,7 @@ class InkEngine {
     this.Dt = [this._tex(W, H, F, gl.LINEAR), this._tex(W, H, F, gl.LINEAR)];
     this.Ct = this._tex(W, H, gl.R8, gl.LINEAR);
     this.Pt = this._tex(W, H, gl.RGBA8, gl.LINEAR);
+    this.Mt = this._tex(W, H, gl.RGBA8, gl.LINEAR); this.hasMetal = false; // stays off, and costs nothing, until 金 or 銀 is used
     this.GW = Math.ceil(W / 2); this.GH = Math.ceil(H / 2);
     this.Gt = this._tex(this.GW, this.GH, gl.RGBA8, gl.LINEAR);
     this.St = this._tex(W, H, gl.R8, gl.LINEAR); this.hasSeal = 0; // 落款 (seal) coverage, full resolution
@@ -451,11 +493,13 @@ class InkEngine {
     this.fbW = [this._fbo([this.Wt[0]]), this._fbo([this.Wt[1]])];
     this.fbD = [this._fbo([this.Dt[0]]), this._fbo([this.Dt[1]])];
     this.fbC = this._fbo([this.Ct]);
+    this.fbM = this._fbo([this.Mt]);
     this.fbG = this._fbo([this.Gt]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbAll); gl.viewport(0, 0, W, H);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbC); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbG); gl.clear(gl.COLOR_BUFFER_BIT);
+    this._clearMetal();
     this.cur = 0; this.simTime = 0;
     this.activeUntil = new Float64Array(this.nT); this.wasActive = new Uint8Array(this.nT);
     this.mark = new Uint8Array(this.nT);
@@ -472,8 +516,8 @@ class InkEngine {
     if (!this.freeSlots.length) {
       if ((this.pages.length + 1) * 256 > this.maxSlots) return -1;
       const gl = this.gl, pi = this.pages.length;
-      const aw = this._tex(512, 512, gl.RGBA16F, gl.NEAREST), ad = this._tex(512, 512, gl.RGBA16F, gl.NEAREST);
-      this.pages.push({ aw, ad, fb: this._fbo([aw, ad]) });
+      const aw = this._tex(512, 512, gl.RGBA16F, gl.NEAREST), ad = this._tex(512, 512, gl.RGBA16F, gl.NEAREST), am = this._tex(512, 512, gl.RGBA8, gl.NEAREST);
+      this.pages.push({ aw, ad, am, fb: this._fbo([aw, ad]), fbM: this._fbo([am]) });
       for (let i = 255; i >= 0; i--) this.freeSlots.push(pi * 256 + i);
     }
     this.slotsUsed++;
@@ -515,8 +559,16 @@ class InkEngine {
         this._use(this.pRestore, { uTarget: [this.W, this.H] }, { uAW: page.aw, uAD: page.ad });
       }
       this._drawTiles(d, list.length);
+      // the metal goes along (saved even before any is used: a later undo reads it back)
+      if (toAtlas) { gl.bindFramebuffer(gl.FRAMEBUFFER, page.fbM); this._use(this.pCopy, { uTarget: [512, 512] }, { uI: this.Mt }); this._drawTiles(d, list.length); }
+      else if (this.hasMetal) { gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbM); this._use(this.pCopy, { uTarget: [this.W, this.H] }, { uI: page.am }); this._drawTiles(d, list.length); }
     }
     this.dirty = true;
+  }
+  _clearMetal() {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbM); gl.viewport(0, 0, this.W, this.H);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
   }
   _rects(n) { if (this.tmp.length < n * 6) this.tmp = new Float32Array(n * 6 * 2); return this.tmp; }
   _drawTiles(d, n) {
@@ -593,6 +645,7 @@ class InkEngine {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbAll); gl.viewport(0, 0, this.W, this.H);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    this._clearMetal();
     this.activeUntil.fill(0); this.wasActive.fill(0); this.drips.length = 0;
     if (this.grid) this.grid.w.fill(0);
     this.dirty = true;
@@ -604,6 +657,7 @@ class InkEngine {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbAll); gl.viewport(0, 0, this.W, this.H);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    this._clearMetal();
     this.activeUntil.fill(0); this.wasActive.fill(0); this.drips.length = 0;
     if (this.grid) this.grid.w.fill(0);
     this.dirty = true;
@@ -652,6 +706,9 @@ class InkEngine {
     this.beginRecord();
     this.stroke = st; this.inStroke = true;
     this.strokeA = st.A.map(v => v * st.dens);
+    // [opacity as metal, 1 for silver, opacity as ink over metal]
+    if (st.metal) this.hasMetal = true;
+    this.strokeM = st.metal ? [Math.min(1, 0.8 + 0.3 * st.dens), st.metal === 2 ? 1 : 0, 0] : [0, 0, 1 - Math.exp(-(this.strokeA[0] + this.strokeA[1] + this.strokeA[2]) / 3)];
     this.sBox = [1e9, 1e9, -1e9, -1e9];
   }
   stamp(segs, n) {
@@ -708,6 +765,12 @@ class InkEngine {
         this._use(this.pMerge, { uTarget: [this.W, this.H], uA: this.strokeA }, { uC: this.Ct });
         this._drawTiles(d, tiles.length);
       }
+      if (this.hasMetal) {
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbM);
+        this._use(this.pMetal, { uTarget: [this.W, this.H], uM: this.strokeM }, { uC: this.Ct });
+        this._drawTiles(d, tiles.length);
+      }
       gl.disable(gl.BLEND);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbC); gl.viewport(0, 0, this.W, this.H);
@@ -716,7 +779,7 @@ class InkEngine {
     this.dirty = true;
   }
   /* drops / splatter / drips: 16 floats each
-     [x0,y0,x1,y1, r,water,crisp,seed, lobes,amp,0,0, Ar,Ag,Ab,wetK] */
+     [x0,y0,x1,y1, r,water,crisp,seed, lobes,amp,metal,0, Ar,Ag,Ab,wetK] */
   splat(list, n) {
     if (!n) return;
     const gl = this.gl, tiles = [];
@@ -731,11 +794,16 @@ class InkEngine {
     this._ensureSaved(tiles);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbS[this.cur]); gl.viewport(0, 0, this.W, this.H);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-    this._use(this.pSplat, { uSim: [this.W, this.H] }, { uP: this.Pt });
+    this._use(this.pSplat, { uSim: [this.W, this.H], uMetal: 0 }, { uP: this.Pt });
     gl.bindVertexArray(this.vSpl);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.splBuf);
     gl.bufferData(gl.ARRAY_BUFFER, list.subarray(0, n * 16), gl.STREAM_DRAW);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+    if (this.hasMetal) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbM); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.uniform1f(this.pSplat.u.uMetal, 1);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+    }
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
     this.dirty = true;
@@ -745,7 +813,7 @@ class InkEngine {
   setVertical(on) {
     if (on && !this.grid) {
       const cs = 8, gw = Math.ceil(this.W / cs), gh = Math.ceil(this.H / cs);
-      this.grid = { cs, gw, gh, w: new Float32Array(gw * gh), age: new Float32Array(gw * gh), ink: new Float32Array(gw * gh * 4), cool: new Float32Array(gw) };
+      this.grid = { cs, gw, gh, w: new Float32Array(gw * gh), age: new Float32Array(gw * gh), ink: new Float32Array(gw * gh * 4), met: new Uint8Array(gw * gh), cool: new Float32Array(gw) };
     } else if (!on) { this.grid = null; }
   }
   _gridAdd(s, o) {
@@ -764,7 +832,7 @@ class InkEngine {
       const k = gy * g.gw + gx;
       g.w[k] = Math.min(this.params.wmax || 2.3, g.w[k] + dw);
       const thin = st.dens * Math.pow(st.dens, 0.9); // 薄墨: the run-off is mostly water
-      g.ink[k * 4] = st.A[0] * thin; g.ink[k * 4 + 1] = st.A[1] * thin; g.ink[k * 4 + 2] = st.A[2] * thin;
+      g.ink[k * 4] = st.A[0] * thin; g.ink[k * 4 + 1] = st.A[1] * thin; g.ink[k * 4 + 2] = st.A[2] * thin; g.met[k] = st.metal || 0;
     }
   }
   _gridStep(rand) {
@@ -789,7 +857,7 @@ class InkEngine {
           vol += ex; g.w[kk] -= ex; g.age[kk] = 0;
         }
       if (vol <= 0.2) continue;
-      this.drips.push({ x: (gx + 0.25 + rand() * 0.5) * cs, y: (by + 0.9) * cs, v: 0, vol: vol * cs * cs * p.dripVol, ink: [g.ink[k * 4], g.ink[k * 4 + 1], g.ink[k * 4 + 2]], age: 0, ph: rand() * 100, lk: 0.6 + rand() * 0.9 });
+      this.drips.push({ x: (gx + 0.25 + rand() * 0.5) * cs, y: (by + 0.9) * cs, v: 0, vol: vol * cs * cs * p.dripVol, ink: [g.ink[k * 4], g.ink[k * 4 + 1], g.ink[k * 4 + 2]], met: g.met[k], age: 0, ph: rand() * 100, lk: 0.6 + rand() * 0.9 });
       for (let j = -span; j <= span; j++) if (gx + j >= 0 && gx + j < g.gw) g.cool[gx + j] = 1.8 + rand() * 1.6;
     }
   }
@@ -814,7 +882,7 @@ class InkEngine {
       // on the same spot, so scale the deposit by how far it actually moved (else 紅 piles up to black)
       const fr = end ? 1 : clamp(ds / (2 * rw), 0.04, 1);
       out[o + 4] = end ? Math.max(rw * 1.6, d.r0 * 1.05) : rw; out[o + 5] = end ? 1.6 : 0.8 * fr; out[o + 6] = end ? 0.9 : 0.55 * fr; out[o + 7] = Math.random();
-      out[o + 8] = 5; out[o + 9] = end ? 0.06 : 0.02; out[o + 10] = 0; out[o + 11] = 0;
+      out[o + 8] = 5; out[o + 9] = end ? 0.06 : 0.02; out[o + 10] = d.met || 0; out[o + 11] = 0;
       out[o + 12] = d.ink[0]; out[o + 13] = d.ink[1]; out[o + 14] = d.ink[2]; out[o + 15] = p.wetK;
       n++;
       if (end) this.drips.splice(i, 1);
@@ -903,7 +971,8 @@ class InkEngine {
       uCanvas: mode ? [w, h] : [this.canvas.width, this.canvas.height], uSim: [this.W, this.H], uRect: mode ? [0, 0, w, h] : v.rect,
       uStrokeA: this.inStroke ? this.strokeA : [0, 0, 0], uPaper: this.kind.paperLin, uBg: v.bg, uGuideTint: v.guideTint,
       uGuide: v.guide, uGrid: v.grid, uShadow: v.shadow, uMode: mode ? 1 : 0, uBorder: this.kind.border ? 1 : 0, uSeal: this.hasSeal, uUnify: this.params.unify ? 1 : 0, uMatte: this.params.matte ? 1 : 0,
-    }, { uW: this.Wt[this.cur], uD: this.Dt[this.cur], uC: this.Ct, uP: this.Pt, uG: this.Gt, uS: this.St });
+      uHasM: this.hasMetal ? 1 : 0, uMet: this.inStroke ? this.strokeM : [0, 0, 0],
+    }, { uMt: this.Mt, uW: this.Wt[this.cur], uD: this.Dt[this.cur], uC: this.Ct, uP: this.Pt, uG: this.Gt, uS: this.St });
     gl.bindVertexArray(this.vFull);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
@@ -911,13 +980,13 @@ class InkEngine {
   }
   /* the sheet's pigment as 8-bit RGBA rows in GL order (for saving between visits) */
   snapshot() {
-    const gl = this.gl, w = this.W, h = this.H;
+    const gl = this.gl, w = this.W, h = this.H * (this.hasMetal ? 2 : 1);
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
     const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]); gl.viewport(0, 0, w, h); gl.disable(gl.BLEND);
-    this._use(this.pEnc, {}, { uW: this.Wt[this.cur], uD: this.Dt[this.cur] });
+    this._use(this.pEnc, { uH: this.H }, { uMt: this.Mt, uW: this.Wt[this.cur], uD: this.Dt[this.cur] });
     gl.bindVertexArray(this.vFull); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
     const px = new Uint8ClampedArray(w * h * 4);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -927,6 +996,7 @@ class InkEngine {
   /* load a snapshot (any size: it is resampled) as dry ink; becomes the base that undo can't go past */
   restore(source) {
     const gl = this.gl;
+    const two = source.height / source.width > 1.5 * this.H / this.W ? 1 : 0; // see snapshot: the metal follows the ink
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -937,9 +1007,13 @@ class InkEngine {
     gl.disable(gl.BLEND);
     for (const fb of this.fbS) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, this.W, this.H);
-      this._use(this.pDec, { uSim: [this.W, this.H] }, { uI: t });
+      this._use(this.pDec, { uSim: [this.W, this.H], uMetal: 0, uTwo: two }, { uI: t });
       gl.bindVertexArray(this.vFull); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
     }
+    if (two) this.hasMetal = true;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbM); gl.viewport(0, 0, this.W, this.H);
+    this._use(this.pDec, { uSim: [this.W, this.H], uMetal: 1, uTwo: two }, { uI: t });
+    gl.bindVertexArray(this.vFull); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
     gl.deleteTexture(t);
     this.activeUntil.fill(0); this.wasActive.fill(0); this.drips.length = 0;
     if (this.grid) this.grid.w.fill(0);

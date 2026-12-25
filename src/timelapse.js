@@ -125,10 +125,15 @@ function finishedPixels(w, h) {
    plus each ink used, from faint to full strength, laid over the paper colour */
 function gifPalette(recs, paperFrame) {
   const paper = buildPalette(paperFrame.data, 64);
-  const inks = [...new Map(recs.filter(r => !r.clear).map(r => [JSON.stringify(inkA(r.s)), inkA(r.s)])).values()];
-  if (!inks.length) inks.push(inkA(S));
+  const used = recs.length ? recs.filter(r => !r.clear).map(r => r.s) : [S], mets = [...new Set(used.map(s => inkMetal(s)).filter(Boolean))];
+  const inks = [...new Map(used.filter(s => !inkMetal(s)).map(s => [JSON.stringify(inkA(s)), inkA(s)])).values()];
+  if (!inks.length && !mets.length) inks.push(inkA(S));
   const pl = (PAPERS[eng.kind.id] || PAPERS.hanshi).paperLin;
-  const per = Math.floor((255 - paper.length) / inks.length), pal = paper.slice();
+  const per = Math.floor((255 - paper.length) / (inks.length + mets.length)), pal = paper.slice();
+  for (const m of mets) { // from shadow to light, then the light fading into the paper
+    const hex = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), R = INKS.find(i => i.metal === m).ramp.map(hex); R.unshift(R[0].map(v => v * 0.7)); R.push(pl.map(linToSrgb));
+    for (let i = 0; i < per; i++) { const u = i / Math.max(1, per - 1) * (R.length - 1), k = Math.min(R.length - 2, Math.floor(u)); pal.push(R[k].map((v, c) => Math.round(v + (R[k + 1][c] - v) * (u - k)))); }
+  }
   for (const A of inks) for (let i = 1; i <= per; i++) {
     const t = Math.pow(i / per, 1.6) * 7; // absorbance, denser steps where the eye sees most
     pal.push(pl.map((p, c) => linToSrgb(p * Math.exp(-A[c] * t))));

@@ -12,6 +12,9 @@ const INKS = [
   { id: 'aozumi', name: '青墨', A: [5.8, 5.35, 4.75] },
   { id: 'chazumi', name: '茶墨', A: [3.8, 4.55, 5.9] },
   { id: 'shu', name: '朱', A: [0.2, 3.0, 3.7] },
+  // 金・銀 dye nothing: they lie on the sheet as an opaque metal layer (engine.js, M). ramp: shadow, body, light
+  { id: 'kin', name: '金', A: [0, 0, 0], metal: 1, ramp: ['#73520f', '#bb902f', '#f7dd94'] },
+  { id: 'gin', name: '銀', A: [0, 0, 0], metal: 2, ramp: ['#4a4d52', '#8e9196', '#e9ebee'] },
   { id: 'beni', name: '紅', A: [0.5, 4.6, 2.6] },
   { id: 'ai', name: '藍', A: [4.2, 3.25, 1.8] },
   { id: 'murasaki', name: '紫', A: [2.2, 3.66, 1.55] },
@@ -119,6 +122,8 @@ function inkA(St = S) {
   }
   return (INKS.find(i => i.id === St.ink) || INKS[0]).A;
 }
+const inkMetal = (St = S) => (St.ink !== 'custom' && INKS.find(i => i.id === St.ink) || {}).metal || 0;
+const swatchFill = (i) => i.ramp ? `linear-gradient(135deg,${i.ramp[1]} 8%,${i.ramp[2]} 38%,${i.ramp[1]} 58%,${i.ramp[0]})` : swatchColor(i.A);
 function swatchColor(A) { const p = PAPERS.hanshi.paperLin; return `rgb(${A.map((a, i) => linToSrgb(p[i] * Math.exp(-a * 0.82))).join(',')})`; }
 
 /* ---------- 筆 (src/brush2.js) ---------- */
@@ -160,7 +165,7 @@ function strokeCfg(pen, St = S, E = eng, simPerCss = E.W / view.rect.w) {
     flow: (0.7 + 0.6 * St.amount) * dilute, kas: 0.3 + 1.4 * St.kasure,
     splat: St.splatter ? B.splat * (0.3 + 1.4 * St.amount) : 0,
     dropChance: St.drops ? B.drop * (0.03 + 0.07 * St.amount) : 0,
-    A, dens, wet: A.map(v => v * dens * 0.6), wetK: 0.6, wk: 4.2, tau: 0.0018,
+    A, metal: inkMetal(St), dens, wet: A.map(v => v * dens * 0.6), wetK: 0.6, wk: 4.2, tau: 0.0018,
     load0: nb && nb.ink ? (St === S ? dip.L : St.load ?? 1) : long ? clamp(0.7 + 0.6 * St.amount, 0.7, 1) : clamp(0.42 + 0.95 * St.amount, 0.42, 1), nb, harai: !!St.harai, feel: St.feel,
     ppm: E.ppm, simPerCss, pen, rand, seed: rand() * 100,
   };
@@ -751,7 +756,7 @@ function renderDock() {
   if ($('paperBtn')) paintPaperBtn();
   paintBrush();
   const inks = $('inks');
-  inks.innerHTML = INKS.map(i => `<button class="sw" role="radio" aria-checked="${i.id === S.ink}" aria-label="${i.name}" title="${i.name}" data-i="${i.id}" style="--c:${swatchColor(i.A)}"><i></i></button>`).join('')
+  inks.innerHTML = INKS.map(i => `<button class="sw" role="radio" aria-checked="${i.id === S.ink}" aria-label="${i.name}" title="${i.name}" data-i="${i.id}" style="--c:${swatchFill(i)}"><i></i></button>`).join('')
     + `<label class="sw custom${S.ink === 'custom' ? ' picked' : ''}" role="radio" aria-checked="${S.ink === 'custom'}" aria-label="好きな色" title="好きな色" style="--c:${S.custom}"><i></i><input type="color" id="customInk" value="${S.custom}" aria-label="好きな色を選ぶ"></label>`;
   const k = PAPERS[S.paper], b = brushAt(S.bstep), ink = INKS.find(x => x.id === S.ink);
   const sel = inks.querySelector('[aria-checked=true]');
@@ -980,7 +985,7 @@ function paintDip(L = dip.L) {
   const nb = nbOf(S), b = $('dipBtn'); b.hidden = !(nb && nb.ink);
   // the brush tip holds the ink: as it runs out, bare hair shows from the top down. The stone never runs low.
   dipLevel(L);
-  b.style.setProperty('--ink', swatchColor(inkA()));
+  b.style.setProperty('--ink', inkMetal() ? INKS.find(i => i.id === S.ink).ramp[1] : swatchColor(inkA()));
   $('dipT').textContent = S.autoRefill ? '自動補充' : '墨を継ぐ';
   b.setAttribute('aria-label', `墨を継ぐ（筆の墨 残り${Math.round(L * 100)}%${S.autoRefill ? '、自動補充オン' : ''}）`);
 }
