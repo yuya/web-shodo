@@ -26,7 +26,8 @@ a{display:flex;align-items:center;justify-content:center;width:100%;max-width:32
 <body>
 ${logoSvg()}
 <p>${msg}</p>
-<a href="/">Web書道で書いてみる</a>
+<a data-haptic href="/">Web書道で書いてみる</a>
+<script src="/haptic.js"></script>
 </body>
 </html>`, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'x-content-type-options': 'nosniff' } });
 }

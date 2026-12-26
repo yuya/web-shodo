@@ -945,12 +945,12 @@ function segment(id, items, get, set) {
 }
 /* A tick under the finger. iOS Safari has no vibration API: the Taptic Engine only answers a real finger on a
    native switch (since 26.5 a scripted click no longer counts), so an invisible native switch lies over ours,
-   takes the touch and passes it on. Elsewhere (Android) a short vibration. */
+   takes the touch and passes it on. (Buttons, and Android: public/haptic.js) */
 const NATIVE_SWITCH = 'switch' in HTMLInputElement.prototype;
 function toggle(id, get, set) {
   const el = $(id); let sw = null;
   const paint = () => { el.setAttribute('aria-checked', String(!!get())); if (sw) sw.checked = !!get(); };
-  el.addEventListener('click', () => { set(!get()); paint(); if (!NATIVE_SWITCH && navigator.vibrate) try { navigator.vibrate(10); } catch (e) { /* not allowed here */ } });
+  el.addEventListener('click', () => { set(!get()); paint(); });
   if (NATIVE_SWITCH) {
     const box = document.createElement('span'); box.className = 'sww';
     sw = document.createElement('input'); sw.type = 'checkbox'; sw.setAttribute('switch', ''); sw.tabIndex = -1; sw.setAttribute('aria-hidden', 'true');

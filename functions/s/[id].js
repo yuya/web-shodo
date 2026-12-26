@@ -178,9 +178,9 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig" class="wait"
   if (img.complete) ready(); else { img.addEventListener('load', ready); img.addEventListener('error', showWork); }
 })();
 </script>` : `<figure id="fig"><img id="work" src="${img}" alt="Web書道で書いた作品"></figure>`}
-<a class="try" href="/">自分も書いてみる</a>
+<a class="try" data-haptic href="/">自分も書いてみる</a>
 <p>この作品は${untilJa}ごろまで表示されます</p>
-<p class="repl"><a class="rep" href="/report.html?id=${id}">この作品を報告する</a></p>
+<p class="repl"><a class="rep" data-haptic href="/report.html?id=${id}">この作品を報告する</a></p>
 <script>
 // the sheet is as wide as the work's shape allows; the button below takes the same width
 (function () {
@@ -191,6 +191,7 @@ ${head.customMetadata && head.customMetadata.tl ? `<figure id="fig" class="wait"
   if (window.ResizeObserver) new ResizeObserver(function () { document.body.style.setProperty('--figW', fig.getBoundingClientRect().width + 'px'); }).observe(fig);
 })();
 </script>
+<script src="/haptic.js"></script>
 </body>
 </html>`;
   return new Response(html, {
