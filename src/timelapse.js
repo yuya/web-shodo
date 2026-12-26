@@ -3,7 +3,7 @@
 /* Each stroke is kept as its input — positions in paper millimetres, times from the stroke's start —
    plus the settings it was written with, so it can be written again on a separate, smaller sheet.
    The list follows undo / redo / 新しい紙 so the replay shows exactly what is on the paper. */
-const TL_KEYS = ['paper', 'tone', 'bstep', 'ink', 'custom', 'density', 'amount', 'bleed', 'kasure', 'splatter', 'drops', 'vertical', 'harai', 'feel'];
+const TL_KEYS = ['paper', 'tone', 'touch', 'pace', 'bstep', 'ink', 'custom', 'density', 'amount', 'bleed', 'kasure', 'splatter', 'drops', 'vertical', 'harai', 'feel'];
 const tl = { recs: [], pos: 0, base: null, cur: null };
 const tlSettings = () => { const o = {}; for (const k of TL_KEYS) o[k] = typeof S[k] === 'object' && S[k] ? Object.assign({}, S[k]) : S[k];
   const nb = nbOf(S); if (nb) { o.nb = Object.assign({}, nb); o.inkV = 4; if (nb.ink) o.load = dip.L; } // the new brush, with the ink it had left

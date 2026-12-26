@@ -75,7 +75,7 @@ const FEELS = {
   brisk: { thick: 15, fast: 400, min: 0.4, press: 1.0, wet: 0.7, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
   old: { thick: 40, fast: 1000, min: 0.36, press: 0.8, wet: 1.0, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
 };
-const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, FEELS.std), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', tone: 'white', guide: { show: true, text: '道', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false, inkRun: false, autoRefill: false, brushV: 'new', nb: Object.fromEntries(NB_KEYS.map(k => [k, true])) };
+const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, FEELS.std), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, touch: 'std', pace: 380, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', tone: 'white', guide: { show: true, text: '道', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false, inkRun: false, autoRefill: false, brushV: 'new', nb: Object.fromEntries(NB_KEYS.map(k => [k, true])) };
 
 const KEY = 'kakizome.v1';
 // ?play=<id>: replay a shared work's strokes (the 書いているところ on its page). Nothing is read from or
@@ -89,6 +89,8 @@ S.guide = Object.assign({}, DEF.guide, (S && S.guide) || {});
 S.seal = Object.assign({}, DEF.seal, (S && S.seal) || {});
 if (!PAPERS[S.paper]) S.paper = 'hanshi';
 if (!TONES[S.tone]) S.tone = 'white';
+if (S.touch !== 'dyn') S.touch = 'std';
+if (!(S.pace >= 90 && S.pace <= 900)) S.pace = DEF.pace;
 if (!(S.bstep >= 1 && S.bstep <= STEPS)) S.bstep = ({ fine: 2, mid: 6, big: 9, huge: 13 })[S.brush] || 9;
 S.bstep = Math.round(S.bstep);
 // v1 → v2: the size scale moved down one step (step 8 is now what 9 was), and 払い補助 became the default
@@ -178,8 +180,9 @@ function strokeCfg(pen, St = S, E = eng, simPerCss = E.W / view.rect.w) {
   // かすれ: up to the middle of the slider as it always was; the upper half opens onto a wild dry brush (飛白)
   const kx = clamp((St.kasure - 0.5) / 0.5, 0, 1); // inkV 3 rose more slowly; 4 opens up early in the upper half, with the same maximum
   const wild = !nb || !nb.kasure ? 0 : St === S || St.inkV >= 4 ? Math.pow(kx, 0.28) : St.inkV === 3 ? Math.pow(kx, 0.8) : 0;
+  const dyn = !!nb && St.touch === 'dyn'; // 書き味 躍動 (brush2.js, Brush3)
   return {
-    wild, long, R: Rmm * E.ppm, tip: B.tip, aniso: 1, angle: 0.6, cap: long ? Math.max(area, 1.2 * Rmm * (1000 + 1400 * St.amount)) : area, // 多め ≈ a whole long stroke of 太筆 across the 半紙
+    wild, long, pace: St.pace, R: Rmm * E.ppm, tip: B.tip, dyn, tear: dyn ? 1.9 * St.kasure * (1.2 - 0.2 * St.kasure) : 0, aniso: dyn ? 1.36 : 1, angle: dyn ? 1.1 : 0.6, cap: long ? Math.max(area, 1.2 * Rmm * (1000 + 1400 * St.amount)) : area, // 多め ≈ a whole long stroke of 太筆 across the 半紙
     lanes: clamp(2 * Rmm * B.lanes, 6, 90), rough: (0.25 + 0.016 * Rmm) * E.ppm,
     flow: (0.7 + 0.6 * St.amount) * dilute, kas: 0.3 + 1.4 * St.kasure,
     splat: St.splatter ? B.splat * (0.3 + 1.4 * St.amount) : 0,
@@ -652,6 +655,7 @@ function endStroke(t) {
     if (S.autoRefill && dip.L < 0.5) dip.L = 1; // 自動で継ぐ: only between strokes, so one long stroke can still run dry
     dipNote(); paintDip();
   }
+  if (brush.pace) { S.pace = Math.round(brush.pace); save(); } // 躍動 remembers how fast this hand usually goes
   brush = null; strokeId = null; sheetChanged = true; miniStale = true; inked = true; paintInkUI();
   updateUndo(); kick();
 }
@@ -983,6 +987,11 @@ document.querySelectorAll('input.field').forEach(f => f.addEventListener('keydow
 chipsPaint();
 
 slider('sDensity', () => S.density, v => { S.density = v; save(); });
+const touchNote = () => { $('touchNote').textContent = S.touch === 'dyn'
+  ? '躍動：ゆっくりで太く、速く動かすと糸のように細くなります。紙から離さず続け書きすると映えます。かすれを少にすると縁がなめらかに、多にすると荒々しくなります。'
+  : '標準：太さがそろいやすく、楷書やかなが書きやすい筆です。'; };
+segment('sTouch', [['std', '標準'], ['dyn', '躍動']], () => S.touch, v => { S.touch = v; save(); touchNote(); });
+touchNote();
 slider('sAmount', () => S.amount, v => { S.amount = v; save(); });
 slider('sKasure', () => S.kasure, v => { S.kasure = v; save(); });
 slider('sBleed', () => S.bleed, v => { S.bleed = v; save(); applySim(); });
@@ -1041,10 +1050,10 @@ $('gReset').addEventListener('click', () => {
   toast('お手本を初期設定に戻しました');
 });
 $('sReset').addEventListener('click', () => {
-  for (const k of ['density', 'amount', 'kasure', 'bleed', 'stab', 'harai', 'splatter', 'drops', 'vertical', 'inkRun', 'autoRefill']) S[k] = clone(DEF[k]);
+  for (const k of ['density', 'amount', 'kasure', 'bleed', 'touch', 'stab', 'harai', 'splatter', 'drops', 'vertical', 'inkRun', 'autoRefill']) S[k] = clone(DEF[k]);
   S.seal = clone(DEF.seal); $('sealText').value = S.seal.text; paintSealRows(); drawGuide();
   S.feel = clone(DEF.feel); $('fPreset').value = S.feel.preset; save();
-  dip.L = 1; (PAINTS.setSheet || []).forEach(p => p()); paintFeelValues(); nbPaint(); if (eng) eng.setVertical(S.vertical);
+  dip.L = 1; (PAINTS.setSheet || []).forEach(p => p()); paintFeelValues(); touchNote(); nbPaint(); if (eng) eng.setVertical(S.vertical);
   toast('墨・筆・印を初期設定に戻しました');
 });
 const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + (isDark(S) ? ' 濃い紙では、墨は白墨になります。' : '') + ' 紙を変えると、いま書いている作品は消えます。'; };
@@ -1536,7 +1545,7 @@ function tlSettingsSafe(s0, paper, tone) {
     ink: s.ink === 'custom' || INKS.some(i => i.id === s.ink) ? s.ink : 'sumi',
     custom: /^#[0-9a-f]{6}$/i.test(s.custom || '') ? s.custom : DEF.custom,
     density: num(s.density, 0, 1, DEF.density), amount: num(s.amount, 0, 1, DEF.amount), bleed: num(s.bleed, 0, 1, DEF.bleed),
-    kasure: num(s.kasure, 0, 1, DEF.kasure), splatter: !!s.splatter, drops: !!s.drops, vertical: !!s.vertical, harai: s.harai !== false,
+    kasure: num(s.kasure, 0, 1, DEF.kasure), touch: s.touch === 'dyn' ? 'dyn' : 'std', pace: num(s.pace, 90, 900, DEF.pace), splatter: !!s.splatter, drops: !!s.drops, vertical: !!s.vertical, harai: s.harai !== false,
     feel: { thick: num(f.thick, 1, 80, 8), fast: num(f.fast, 20, 3000, 250), min: num(f.min, 0.1, 1, 0.45), press: num(f.press, 0.1, 5, 1.6), wet: num(f.wet, 0, 2, 0.5), lean: num(f.lean, 0, 1, 0.85),
       inDep: num(f.inDep, 0, 8, 3), rKeep: num(f.rKeep, 0, 1, 0.7), rLen: num(f.rLen, 0.05, 0.6, 0.2), rTurn: num(f.rTurn, 0, 0.8, 0.22) },
     ...(s.nb && typeof s.nb === 'object' ? { nb: Object.fromEntries(NB_KEYS.map(k => [k, s.nb[k] === true])), load: num(s.load, 0, 1, 1), inkV: [2, 3, 4].includes(s.inkV) ? s.inkV : 1 } : {}),

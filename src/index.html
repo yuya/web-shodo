@@ -392,9 +392,11 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     </div>
     <p class="gh">筆</p>
     <div class="grp">
+      <div class="r"><span id="sTouchL">書き味</span><div class="seg sm" id="sTouch" role="radiogroup" aria-labelledby="sTouchL"></div></div>
       <div class="r"><label for="sKasure">かすれ</label><div class="sl"><span>少</span><input type="range" id="sKasure" min="0" max="1" step="0.01"><span>多</span></div></div>
       <div class="r"><label for="sBleed">にじみ</label><div class="sl"><span>少</span><input type="range" id="sBleed" min="0" max="1" step="0.01"><span>多</span></div></div>
     </div>
+    <p class="foot" id="touchNote"></p>
     <p class="gh">補正</p>
     <div class="grp">
       <div class="r"><span id="sStabL">手ぶれ補正</span><div class="seg sm" id="sStab" role="radiogroup" aria-labelledby="sStabL"></div></div>

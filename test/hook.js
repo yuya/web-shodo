@@ -46,6 +46,7 @@ window.__kz = {
     while (k < pts.length) { const [x, y] = P(pts[k]); b.add(x, y, T0 + pts[k][2], -1); k++; }
     b.end(T0 + tEnd + (opt.hold || 0));
     if (b.nb && b.nb.ink) dip.L = clamp(b.L + 0.015, 0.05, 1);
+    if (b.pace) S.pace = b.pace;
     updateUndo();
   },
 };

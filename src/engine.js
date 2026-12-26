@@ -126,8 +126,9 @@ void main(){
 const FS_STAMP = GLH + GLHASH + `
 in vec2 vQ; flat in vec4 vA; flat in vec4 vB; flat in vec4 vC; flat in vec4 vE;
 uniform sampler2D uP,uWp; uniform vec2 uSim; uniform mat2 uM; uniform vec2 uE1; uniform vec2 uAx;
-uniform float uLanes,uSeed,uTau,uRough,uMode,uWK,uWmax,uKas; uniform vec3 uWet;
+uniform float uLanes,uSeed,uTau,uRough,uMode,uWK,uWmax,uKas,uTorn,uTear; uniform vec3 uWet;
 out vec4 o;
+float vq(vec2 p){ivec2 i=ivec2(floor(p));vec2 f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h2(i),h2(i+ivec2(1,0)),f.x),mix(h2(i+ivec2(0,1)),h2(i+ivec2(1,1)),f.x),f.y);}
 void main(){
   vec2 q=vQ,p0=vA.xy,p1=vA.zw;
   vec4 P=texture(uP,q/uSim);
@@ -181,6 +182,19 @@ void main(){
     gate=smoothstep(t2-0.07,t2+0.07,m);
   }
   float aa=clamp((1.0-rho)*Rm+0.5,0.0,1.0);
+  if(uTorn>0.0){
+    // 躍動: the rim is torn, not cut. Judged mostly on noise fixed to the sheet, so every overlapping footprint
+    // agrees and the tear stays sharp; ragged in patches on the heel side (below, right), nearly clean on the other.
+    // How deep follows かすれ: at 0 the rim is smooth and plump
+    vec2 w=q-cen; float side=0.5+0.5*dot(w/max(length(w),1e-3),vec2(0.45,0.89));
+    float cell=max(uTorn*0.30,3.0), px=max(Rm,1.0);
+    vec2 g2=q/cell; g2+=(vec2(vq(g2*0.7+7.0),vq(g2*0.7+31.0))-0.5)*1.4;
+    float N=vq(g2+uSeed)*0.50+vq(g2*2.6+uSeed*3.0)*0.20+vq(g2*7.0)*0.06+vn(u*7.0+arc/uTorn*0.35+uSeed*4.0)*0.24;
+    float patch2=smoothstep(0.30,0.62,vq(q/(uTorn*1.5)+uSeed*1.7));
+    float depth=uTear*(0.05+0.33*side*side*patch2)*smoothstep(0.12,0.6,Rm/uTorn);
+    float lim=1.0-depth*clamp((0.60-N)*4.0,0.0,1.0);
+    aa*=clamp((lim-rho)*px+0.5,0.0,1.0);
+  }
   if(uMode<0.5){
     float prof=1.0-0.5*smoothstep(0.55,1.0,rho);
     o=vec4((1.0-exp(-tC*prof/uTau))*gate*aa,0.0,0.0,1.0);
@@ -745,7 +759,7 @@ class InkEngine {
     gl.bindVertexArray(this.vSeg);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.segBuf);
     gl.bufferData(gl.ARRAY_BUFFER, segs.subarray(0, n * 16), gl.STREAM_DRAW);
-    const u = { uSim: [this.W, this.H], uPad: st.rough * 1.5 + 2, uAniso: st.aniso, uM: { m: M }, uE1: [c, s], uAx: [sa, sb], uLanes: st.lanes, uSeed: st.seed, uTau: st.tau, uRough: st.rough, uWK: st.wk, uWmax: this.params.wmax || 2.3, uWet: st.wet, uMode: 0, uKas: +st.kasNew || 0 };
+    const u = { uSim: [this.W, this.H], uPad: st.rough * 1.5 + 2, uAniso: st.aniso, uM: { m: M }, uE1: [c, s], uAx: [sa, sb], uLanes: st.lanes, uSeed: st.seed, uTau: st.tau, uRough: st.rough, uTorn: st.torn || 0, uTear: st.tear || 0, uWK: st.wk, uWmax: this.params.wmax || 2.3, uWet: st.wet, uMode: 0, uKas: +st.kasNew || 0 };
     // pass 1: crisp coverage (screen blend keeps it ≤ 1)
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbC); gl.viewport(0, 0, this.W, this.H);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE_MINUS_DST_COLOR, gl.ONE);

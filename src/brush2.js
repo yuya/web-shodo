@@ -5,7 +5,7 @@
      kasure かすれ   tilt ペンの傾き   (ink 墨の減り, kuro 重なり, teri 照り are handled by the page and the engine)
    ============================================================ */
 const NB_KEYS = ['tome', 'range', 'iri', 'harai', 'migi', 'kado', 'ink', 'kasure', 'kuro', 'teri', 'tilt'];
-const makeBrush = (e, c, ...a) => c.nb ? new Brush2(e, c, ...a) : new Brush(e, c, ...a);
+const makeBrush = (e, c, ...a) => c.nb && c.dyn ? new Brush3(e, c, ...a) : c.nb ? new Brush2(e, c, ...a) : new Brush(e, c, ...a);
 
 class Brush2 extends Brush {
   constructor(eng, c, x, y, t, pr, area) {
@@ -199,6 +199,94 @@ class Brush2 extends Brush {
       } else if (dot) this._press(this.start[0], this.start[1], w, w * 0.45, -0.5);
       else if (!nb.tome) this._press(x, y, w, w * 0.12, 0.2);
       else if (!this.edgeAt || Math.hypot(this.edgeAt[0] - x, this.edgeAt[1] - y) > 1.4 * w) this._edge(x, y, w, 1.1);
+    }
+    if (c.fxPlay) this._fxDue(true);
+    this._flush();
+    this.e.endStroke();
+  }
+}
+
+/* ============================================================
+   躍動 — a third way of writing, for 行書・草書 in one breath: a flat, leaning brush whose line runs from a
+   broad press down to a single hair within one stroke. The hand's pace (or the pen's pressure) decides the
+   width over a far wider range than the standard brush, the slant of the brush makes rising strokes broad and
+   falling ones lean, and the rim tears (engine.js, uTorn).
+   ============================================================ */
+const LEAN3 = [Math.cos(1.1), Math.sin(1.1)];
+class Brush3 extends Brush2 {
+  constructor(...a) { super(...a); this.lean = LEAN3; this.w = this.rPrev = this.c.R * 0.16; this.g = 0.3; this.dPrev = 0; this.pace = this.c.pace || 380; }
+  _corner() {}
+  _sub(x1, y1, dt, penP, lift) {
+    const c = this.c, R = c.R, F = c.feel, W = c.wild || 0, x0 = this.pos[0], y0 = this.pos[1];
+    if (c.fxPlay) this._fxDue(false);
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy), ez = 1 - Math.exp(-dt / 0.022);
+    this.v += (len / Math.max(dt, 1e-4) / c.simPerCss - this.v) * ez;
+    this.vmm += (len / Math.max(dt, 1e-4) / c.ppm - this.vmm) * ez;
+    if (len > 1e-3) this.dir = [dx / len, dy / len];
+    let ang = Math.atan2(this.dir[1], this.dir[0]);
+    if (this.angPrev !== null) { while (ang - this.angPrev > Math.PI) ang -= 2 * Math.PI; while (ang - this.angPrev < -Math.PI) ang += 2 * Math.PI; }
+    const ang0 = this.angPrev === null ? ang : this.angPrev;
+    this.still = this.vmm < F.thick * 0.75 ? this.still + dt : Math.max(0, this.still - dt * 4);
+    if (Math.hypot(x1 - this.anc[0], y1 - this.anc[1]) > 4 * c.simPerCss) { this.anc = [x1, y1]; this.hold = 0; } else this.hold += dt;
+    if (this.landed && Math.hypot(x1 - this.start[0], y1 - this.start[1]) > 0.25 * R) this.landed = false;
+    let r;
+    if (lift) { this.p = lift.p; r = lift.r; this.w = r; }
+    else {
+      let g; // the width wanted, in brush half-widths
+      if (c.pen && penP >= 0) g = 0.04 + 1.3 * Math.pow(clamp(penP, 0, 1), 1.5);
+      else {
+        // fast or slow is judged against this hand's own usual pace (css px/s), learnt as it writes and carried
+        // from stroke to stroke: someone who writes unhurriedly gets the same thick and thin as a quick hand
+        if (this.v > 25) this.pace = clamp(this.pace * Math.pow(this.v / this.pace, Math.min(0.2, len / c.simPerCss / 420)), 90, 900);
+        const t = clamp(0.5 + 0.5 * Math.log(Math.max(this.v, 1) / this.pace) / Math.log(3.4), 0, 1);
+        g = 0.035 + 1.28 * Math.pow(1 - t, 1.3);
+        g *= 1 - 0.3 * smooth(0.2, 0.9, -this.dir[1]) * (1 - smooth(0.2, 0.7, this.dir[0])); // straight up or back to the left the brush is on its way to the next stroke
+      }
+      g += (1.42 - g) * 0.7 * smooth(0.12, 0.7, this.hold);
+      // the brush opens as it goes: a short stroke, or the first touch of a long one, stays slim unless it is
+      // held there — otherwise the slow start and end of every little stroke would fill a dense character in
+      if (!(c.pen && penP >= 0)) g = Math.min(g, 0.52 + 0.9 * Math.max(smooth(0.4 * R, 4.5 * R, this.arc), smooth(0.1, 0.6, this.hold)));
+      this.g += (g - this.g) * (1 - Math.exp(-dt / 0.03));
+      const top = R * this.g * Math.pow(this.areaK, 0.8) * (1 + 0.5 * this.tk), up = len * 0.7 + dt * R * (this.landed ? 7 : 1.6), dn = len * 0.5;
+      this.w = clamp(top, this.w - dn, this.w + up); r = this.w; this.p = clamp(this.g, 0.02, 1);
+    }
+    this.full = r;
+    // かすれ follows the slider; a hair-thin line stays whole
+    const thin = smooth(0.12, 0.45, r / R);
+    let want = c.kas * ((0.5 + 0.3 * W) * smooth(260 - 120 * W, 1700 - 800 * W, this.v) + 1.1 * Math.pow(smooth(c.long ? 0.45 + 0.2 * W : 0.62, 0, this.L), 1.2));
+    want = Math.min(want, 0.85) * smooth(0.5 * R, 3 * R, this.arc);
+    this.dryNow += (want - this.dryNow) * Math.min(1, len / (R * (want > this.dryNow ? 1.2 : 2.2)) + dt * 4);
+    const dry = clamp(this.dryNow * thin + 0.45 * this.tk + (lift ? lift.prog * 0.3 : 0) - 0.02, 0, 1);
+    const flow = c.flow * 0.75 * (0.25 + 0.75 * Math.pow(this.L, 0.7)) * (0.45 + 0.55 * this.p) * (len < 0.12 * R ? 0.06 + 0.94 * Math.exp(-this.still / 0.12) : 1);
+    this.L = Math.max(0, this.L - (2 * r * len + Math.PI * r * r * dt * 1.2) / (c.ppm * c.ppm) * (0.35 + 0.65 * flow / c.flow) / c.cap);
+    if (this.n >= 1024) this._flush();
+    const o = this.n * 16, b = this.buf, dep = Math.max(dt, len > 0 ? 0.009 * len / Math.max(2 * r, 0.5) : 0); // even a flying hair leaves full ink
+    b[o] = x0; b[o + 1] = y0; b[o + 2] = x1; b[o + 3] = y1; b[o + 4] = this.rPrev; b[o + 5] = r; b[o + 6] = dep; b[o + 7] = flow;
+    b[o + 8] = this.dPrev; b[o + 9] = dry; b[o + 10] = ang0; b[o + 11] = ang; b[o + 12] = this.arc; b[o + 13] = len; b[o + 14] = this.p; b[o + 15] = this.still;
+    this.n++;
+    this.rPrev = r; this.dPrev = dry; this.angPrev = ang; this.arc += len; this.pos = [x1, y1]; this.tProc += dt * 1000;
+  }
+  end(t) {
+    this.update(t, true);
+    const pts = this.pts, last = pts[pts.length - 1], c = this.c, R = c.R;
+    let j = pts.length - 1; while (j > 0 && last.t - pts[j - 1].t < 45) j--;
+    const a = pts[j], d = Math.max(8, last.t - a.t); let vx = (last.x - a.x) / d * 1000, vy = (last.y - a.y) / d * 1000;
+    if (t - last.t > 70) vx = vy = 0;
+    const sp = Math.hypot(vx, vy), css = sp / c.simPerCss, r1 = this.w;
+    // a hand already slowing down meant to stop (Brush2.end); a 横画 closes short
+    let i0 = j; while (i0 > 0 && a.t - pts[i0 - 1].t < 160) i0--;
+    let run = 0; for (let i = i0; i < j; i++) run += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+    const before = j > i0 ? run / Math.max(8, a.t - pts[i0].t) * 1000 : sp;
+    const fly = sp * 0.12 * smooth(0.4, 0.95, sp / Math.max(before, 1)) * (1 - 0.65 * smooth(0.93, 0.985, sp > 0 ? vx / sp : 0));
+    if (pts.length > 2 && css > 160 && fly > 1.5 * r1) {
+      // 抜き: the hand flies on and the hairs leave the paper one after another
+      const ux = vx / sp, uy = vy / sp, L = Math.min(fly, Math.max(r1 * 7, 3 * R)), n = Math.max(8, Math.ceil(L / Math.max(1, r1 * 0.14))), p0 = Math.max(this.p, 0.05), td = clamp(L / sp / n, 0.001, 0.012);
+      let [bx, by] = this.pos;
+      for (let i = 1; i <= n; i++) { const k = i / n, w = Math.pow(1 - k, 1.25); bx += ux * L / n; by += uy * L / n; this._tail(bx, by, td, Math.max(r1 * w, 0.015 * R), p0 * w, k); }
+      this._splatter(ux, uy, css, this.pos[0], this.pos[1], 1);
+    } else if (this.arc < R * 0.5) { // 点
+      const w = Math.max(r1, R * 0.5), S = this.lean, [x, y] = this.pos;
+      this._cap(x - S[0] * w * 0.5, y - S[1] * w * 0.5, x + S[0] * w * 0.4, y + S[1] * w * 0.4, w * 0.35, w * 0.85);
     }
     if (c.fxPlay) this._fxDue(true);
     this._flush();
