@@ -670,7 +670,7 @@ canvas.addEventListener('pointerdown', (e) => {
   try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
   const [x, y] = local(e);
   ptrs.set(e.pointerId, { x, y, x0: x, y0: y });
-  if (ptrs.size === 1 && !gesture) { beginStroke(e); return; }
+  if (ptrs.size === 1 && !gesture) { beginStroke(e); if (brush) { inkLv(); inkLvNear(x, y); } return; }
   if (ptrs.size >= 2) {
     // a second finger right after the first: it was a gesture, not a stroke
     if (brush && strokeInfo && performance.now() - strokeInfo.t < 220 && strokeInfo.moved < 14) cancelStroke();
@@ -694,6 +694,7 @@ canvas.addEventListener('pointermove', (e) => {
       stabFeed(sx, sy, t, ev.pointerType === 'pen' ? ev.pressure : -1);
     });
     strokeInfo.moved = Math.max(strokeInfo.moved, Math.hypot(x - strokeInfo.x, y - strokeInfo.y));
+    inkLvNear(x, y);
     kick();
   } else if (gesture) moveGesture();
 });
@@ -1035,12 +1036,25 @@ toggle('sInkRun', () => S.inkRun, v => { S.inkRun = v; dip.L = 1; dipNote(); sav
 toggle('sRefill', () => S.autoRefill, v => { S.autoRefill = v; if (v && dip.L < 0.5) { dip.L = 1; dipNote(); } save(); paintDip(); });
 const nbAll = (v) => { NB_SW.forEach(k => { S.nb[k] = v; $('nb_' + k).setAttribute('aria-checked', v); }); save(); nbPaint(); };
 $('nbOn').addEventListener('click', () => nbAll(true)); $('nbOff').addEventListener('click', () => nbAll(false));
-const dipLevel = (L) => { dip.shown = L; $('dipInk').style.transform = `translateY(${(9.5 + (1 - L) * 27).toFixed(1)}px)`; }; // a full brush is inked to about 八分目
+const dipLevel = (L) => { if (dip.shown !== undefined && Math.abs(L - dip.shown) > 0.005) inkLv(L); dip.shown = L; $('dipInk').style.transform = `translateY(${(9.5 + (1 - L) * 27).toFixed(1)}px)`; }; // a full brush is inked to about 八分目
+/* the level shows itself beside the paper while the ink changes, then slips away; left of the sheet, clear of
+   a right hand, and it fades when the brush itself comes near */
+function inkLv(L = dip.L) {
+  const nb = nbOf(S), el = $('inkLv'); if (!eng || !(nb && nb.ink)) { el.classList.remove('on'); return; }
+  el.style.left = Math.max(10, view.rect.x - 46) + 'px';
+  el.firstElementChild.style.setProperty('--lv', clamp(L, 0, 1).toFixed(3)); el.classList.toggle('low', L < 0.2);
+  el.classList.add('on'); clearTimeout(inkLv.t); inkLv.t = setTimeout(inkLvOff, 1300);
+}
+function inkLvOff() { if (brush) inkLv.t = setTimeout(inkLvOff, 600); else $('inkLv').classList.remove('on', 'near'); }
+function inkLvNear(x, y) { const el = $('inkLv'); el.classList.toggle('near', Math.abs(x - el.offsetLeft - 15) < 62 && Math.abs(y - view.sh / 2) < 84 + 46); }
 function paintDip(L = dip.L) {
   const nb = nbOf(S), b = $('dipBtn'); b.hidden = !(nb && nb.ink);
   // the brush tip holds the ink: as it runs out, bare hair shows from the top down. The stone never runs low.
   dipLevel(L);
-  b.style.setProperty('--ink', inkMetal() === 1 || inkMetal() === 2 ? INKS.find(i => i.id === S.ink).ramp[1] : swatchColor(inkA()));
+  const col = inkMetal() === 1 || inkMetal() === 2 ? INKS.find(i => i.id === S.ink).ramp[1] : swatchColor(inkA());
+  // pale ink (白墨): dark hair, or the level could not be read
+  const rgb = col.match(/^rgb/) ? col.match(/[\d.]+/g).map(Number) : [1, 3, 5].map(i => parseInt(col.slice(i, i + 2), 16)), pale = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2] > 185;
+  for (const el of [b, $('inkLv')]) { el.style.setProperty('--ink', col); el.classList.toggle('pale', pale); }
   $('dipT').textContent = S.autoRefill ? '自動補充' : '墨を継ぐ';
   b.setAttribute('aria-label', `墨を継ぐ（筆の墨 残り${Math.round(L * 100)}%${S.autoRefill ? '、自動補充オン' : ''}）`);
 }

@@ -132,6 +132,14 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .dipr{display:flex;align-items:center;gap:5px}
 .dip svg{display:block;width:31px;height:47px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));transition:transform .15s}.dip:active svg{transform:scale(.94)}
 .dip svg.dipb{width:13px}
+.dip.pale .dhair{fill:#232326}.dip.pale .dline{stroke:#55565c}.dip.pale .drim{stroke:#8a8b92}
+/* 墨の残り, beside the paper while writing (like the phone's volume bar) */
+.lv{position:absolute;left:10px;top:50%;width:30px;height:168px;margin-top:-84px;padding:4px;border-radius:15px;pointer-events:none;opacity:0;transform:translateX(-14px);transition:opacity .3s,transform .3s var(--ease);z-index:3}
+.lv.on{opacity:1;transform:none}.lv.near{opacity:.14}
+.lv i{position:relative;display:block;height:100%;border-radius:11px;overflow:hidden;background:rgba(120,120,128,.26);box-shadow:inset 0 0 0 .5px rgba(120,120,128,.35)}.lv.pale i{background:#3a3a3e}
+.lv i::before{content:"";position:absolute;inset:0;background:var(--ink,#050607);transform:translateY(calc(100% - var(--lv,1)*100%));transition:transform .18s linear}
+.lv.low i{box-shadow:inset 0 0 0 1.5px var(--accent)}
+body.play .lv{display:none}@media (prefers-reduced-motion:reduce){.lv{transition:opacity .2s;transform:none}}
 #dipInk{transition:transform .45s var(--ease)}
 .nbl{flex:1!important;min-width:0}.nbl small{display:block;margin-top:3px;font-size:12px;line-height:1.35;color:var(--label-2)}
 .nbb{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
@@ -143,6 +151,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
     <canvas id="ink" tabindex="0" role="img" aria-label="半紙。指やペンで文字を書けます"></canvas>
     <button class="pill glass" id="fitBtn" hidden>全体を表示</button>
     <div class="mini" id="mini" aria-hidden="true"><canvas id="miniC"></canvas><i id="miniV"></i></div>
+    <div class="lv glass" id="inkLv" aria-hidden="true"><i></i></div>
     <p class="toast glass" id="toast" role="status" aria-live="polite"></p>
   </main>
 
@@ -205,9 +214,9 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
       </g></svg><svg class="dipb" viewBox="0 0 16 58" aria-hidden="true">
         <defs><clipPath id="dipH"><path d="M4.600 18C2 27 1.200 37 8 57.300C14.800 37 14 27 11.400 18Z"/></clipPath></defs>
         <rect x="5.800" y="0" width="4.400" height="14" rx="1" fill="#b58d57"/><rect x="4.300" y="12.500" width="7.400" height="6" rx="1.200" fill="#4a3728"/>
-        <g clip-path="url(#dipH)"><rect y="17" width="16" height="41" fill="#f1eadb"/><path d="M5.500 19C4.500 30 5.500 42 8 55M10.500 19C11.500 30 10.500 42 8 55M8 19V52" fill="none" stroke="#b9ae98" stroke-width=".6"/>
+        <g clip-path="url(#dipH)"><rect class="dhair" y="17" width="16" height="41" fill="#f1eadb"/><path d="M5.500 19C4.500 30 5.500 42 8 55M10.500 19C11.500 30 10.500 42 8 55M8 19V52" class="dline" fill="none" stroke="#b9ae98" stroke-width=".6"/>
           <path id="dipInk" d="M-1 18.500C2 16.500 5 20 8 18S13 17 17 19V60H-1Z" style="fill:var(--ink,#050607)"/></g>
-        <path d="M4.600 18C2 27 1.200 37 8 57.300C14.800 37 14 27 11.400 18Z" fill="none" stroke="#a59b86" stroke-width="1"/>
+        <path d="M4.600 18C2 27 1.200 37 8 57.300C14.800 37 14 27 11.400 18Z" class="drim" fill="none" stroke="#a59b86" stroke-width="1"/>
       </svg></span><span id="dipT">墨を継ぐ</span></button>
     </div>
     <div class="row2">
