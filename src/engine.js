@@ -5,7 +5,9 @@
      D  dry layer   rgb = pigment bound to fibres (absorbance), a = paper dampness
      C  coverage of the stroke being written (R8)
      M  metal       r = 金・銀 lying on the sheet (opacity), g = the silver part of it. Opaque and heavy: it hides
-                    what is under it, does not spread with the water, and ink written over it hides it in turn
+                    what is under it, does not spread with the water, and ink written over it hides it in turn.
+                    b = 白墨 and the other opaque paints of a dark sheet (紺・黒): the paint is white, tinted by D,
+                    which on a dark sheet is laid over like M (never added up), so D / M.b is the paint's colour
      P  paper       r = fibre, g = formation (cloud), b = grain, a = laid lines
    Undo: copy-on-write 32 px tiles into an atlas, one record per stroke.
    ============================================================ */
@@ -98,12 +100,12 @@ layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2)
 void main(){ivec2 s=ivec2(floor(gl_FragCoord.xy+vOff));vec4 w=texelFetch(uAW,s,0),d=texelFetch(uAD,s,0);o0=w;o1=d;o2=w;o3=d;}`;
 
 const FS_MERGE = GLH + `
-uniform sampler2D uC; uniform vec3 uA; out vec4 o;
-void main(){float c=texelFetch(uC,ivec2(gl_FragCoord.xy),0).r;o=vec4(uA*c,0.0);}`;
-/* a finished stroke onto the metal layer (blended over): uM = opacity as metal, its silver part, opacity as ink */
+uniform sampler2D uC; uniform vec3 uA; uniform float uOver; out vec4 o;
+void main(){float c=texelFetch(uC,ivec2(gl_FragCoord.xy),0).r;o=vec4(uA*c,uOver*c);}`;
+/* a finished stroke onto the metal layer (blended over): uM = opacity as metal or paint, 1 for 銀, opacity as ink, 1 for paint */
 const FS_METAL = GLH + `
-uniform sampler2D uC; uniform vec3 uM; out vec4 o;
-void main(){float c=texelFetch(uC,ivec2(gl_FragCoord.xy),0).r;o=vec4(c*uM.x,c*uM.x*uM.y,0.0,c*max(uM.x,uM.z));}`;
+uniform sampler2D uC; uniform vec4 uM; out vec4 o;
+void main(){float c=texelFetch(uC,ivec2(gl_FragCoord.xy),0).r;o=vec4(c*uM.x,c*uM.x*uM.y,c*uM.x*uM.w,c*max(uM.x,uM.z));}`;
 
 /* brush segment: analytic contact time of a moving (elliptic) footprint,
    bristle lanes for かすれ, fibre-ragged edges */
@@ -220,19 +222,21 @@ void main(){
   if(prof<=0.0) discard;
   float core=1.0-0.35*clamp(dist/max(r,1e-3),0.0,1.0);
   float wa=vB.y*prof*core;
-  if(uMetal>0.5){ // the same drop on the metal layer: vC.z = 1 金, 2 銀, 0 ink
+  if(uMetal>0.5){ // the same drop on the metal layer: vC.z = 1 金, 2 銀, 3 paint, 0 ink
     float a=min(vB.z*1.1,1.0)*prof,k=vC.z>0.5?a:0.0;
-    oW=vec4(k,vC.z>1.5?k:0.0,0.0,vC.z>0.5?a:a*(1.0-exp(-(vD.r+vD.g+vD.b)/3.0))); oD=vec4(0.0); return;
+    if(uMetal>1.5){ oW=vec4(vC.z>2.5?vD.rgb*a:vec3(0.0),vC.z>0.5?a:0.0); oD=vec4(0.0); return; } // dark sheet: the paint's colour
+    oW=vec4(k,vC.z>1.5&&vC.z<2.5?k:0.0,vC.z>2.5?k:0.0,vC.z>0.5?a:a*(1.0-exp(-(vD.r+vD.g+vD.b)/3.0))); oD=vec4(0.0); return;
   }
-  oW=vec4(vD.rgb*vD.a*wa,wa);
-  oD=vec4(vD.rgb*vB.z*prof,0.0);
+  vec3 dye=vC.z>0.5?vec3(0.0):vD.rgb;
+  oW=vec4(dye*vD.a*wa,wa);
+  oD=vec4(dye*vB.z*prof,0.0);
 }`;
 
 /* keep/restore the sheet between visits: total pigment → 8-bit (A = -2·ln(1-e)) */
 const FS_ENC = GLH + `
 uniform sampler2D uW,uD,uMt; uniform float uH; out vec4 o;
 void main(){ ivec2 q=ivec2(gl_FragCoord.xy);
-  if(gl_FragCoord.y>uH){ o=vec4(texelFetch(uMt,q-ivec2(0,int(uH)),0).rg,0.0,1.0); return; } // a sheet with 金・銀: twice as tall, the metal after the ink
+  if(gl_FragCoord.y>uH){ o=vec4(texelFetch(uMt,q-ivec2(0,int(uH)),0).rgb,1.0); return; } // a sheet with 金・銀: twice as tall, the metal after the ink
   vec3 A=max(texelFetch(uD,q,0).rgb+texelFetch(uW,q,0).rgb,0.0);
   o=vec4(1.0-exp(-0.5*A),1.0); }`;
 const FS_DEC = GLH + `
@@ -241,7 +245,7 @@ layout(location=0) out vec4 oW; layout(location=1) out vec4 oD;
 void main(){
   vec2 uv=gl_FragCoord.xy/uSim;
   if(uTwo>0.5){ float h=0.75/float(textureSize(uI,0).y); uv.y=uMetal>0.5?0.5+max(uv.y*0.5,h):min(uv.y*0.5,0.5-h); }
-  if(uMetal>0.5){ oW=uTwo>0.5?vec4(texture(uI,uv).rg,0.0,1.0):vec4(0.0); oD=vec4(0.0); return; }
+  if(uMetal>0.5){ oW=uTwo>0.5?vec4(texture(uI,uv).rgb,1.0):vec4(0.0); oD=vec4(0.0); return; }
   vec3 e=min(texture(uI,uv).rgb,vec3(0.996));
   oW=vec4(0.0); oD=vec4(-2.0*log(1.0-e),0.0); }`;
 const VS_FULL = GLH + `void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
@@ -250,11 +254,11 @@ const FS_COMP = GLH + GLHASH + `
 uniform sampler2D uW,uD,uC,uP,uG,uS,uMt;
 uniform vec2 uCanvas,uSim; uniform vec4 uRect;
 uniform vec3 uStrokeA,uPaper,uBg,uGuideTint;
-uniform float uGuide,uGrid,uShadow,uMode,uBorder,uDark,uSeal,uUnify,uMatte,uHasM; uniform vec3 uMet;
+uniform float uGuide,uGrid,uShadow,uMode,uBorder,uDark,uSeal,uUnify,uMatte,uHasM,uDarkP; uniform vec4 uMet; uniform vec3 uGridTint;
 out vec4 o;
-vec2 met(vec2 uv){ // 金・銀 on the sheet, with the stroke being written
-  vec2 m=texture(uMt,uv).rg;
-  if(uMode<0.5){float c=texture(uC,uv).r;m=m*(1.0-c*max(uMet.x,uMet.z))+c*uMet.x*vec2(1.0,uMet.y);}
+vec3 met(vec2 uv){ // 金・銀・白墨 on the sheet, with the stroke being written
+  vec3 m=texture(uMt,uv).rgb;
+  if(uMode<0.5){float c=texture(uC,uv).r;m=m*(1.0-c*max(uMet.x,uMet.z))+c*uMet.x*vec3(1.0,uMet.yw);}
   return m;
 }
 vec3 srgb(vec3 c){c=clamp(c,0.0,1.0);return mix(c*12.92,1.055*pow(c,vec3(1.0/2.4))-0.055,step(0.0031308,c));}
@@ -273,6 +277,7 @@ void main(){
   vec4 P=texture(uP,uv);
   float fine=(h2(ivec2(fc))-0.5)*clamp(pxs-1.0,0.0,1.0);
   vec3 paper=uPaper*(1.0+(P.r-0.25)*0.06+(P.g-0.5)*0.055+(P.b-0.5)*0.03+(P.a-0.5)*0.022+fine*0.018);
+  if(uDarkP>0.5) paper=uPaper*max(1.0+(P.r-0.25)*0.55+(P.g-0.5)*0.75+(P.b-0.5)*0.30+(P.a-0.5)*0.16+fine*0.10,0.2)+vec3(0.0035)*max(P.r-0.3,0.0); // dyed: uneven colour, paler fibres
   if(uBorder>0.0){
     vec2 mm=min(uv,1.0-uv)*uSim/uSim.x*242.0;
     float b=1.0-smoothstep(2.3,2.9,min(mm.x,mm.y));
@@ -286,7 +291,7 @@ void main(){
     vec2 gt=1.6/uSim;
     vec4 G=texture(uG,uv)*0.4+(texture(uG,uv+vec2(gt.x,0.0))+texture(uG,uv-vec2(gt.x,0.0))+texture(uG,uv+vec2(0.0,gt.y))+texture(uG,uv-vec2(0.0,gt.y)))*0.15;
     paper*=mix(vec3(1.0),uGuideTint,clamp(G.r*uGuide,0.0,1.0));
-    paper*=1.0-G.g*uGrid;
+    paper*=mix(vec3(1.0),uGridTint,G.g*uGrid);
     A+=uStrokeA*texture(uC,uv).r;
     wet=Wv.a;
   }
@@ -308,7 +313,7 @@ void main(){
   // 金・銀: fine metal flakes in glue. A slow sheen across the sheet, flakes that catch the light one by one,
   // and a slightly raised edge, lit from the upper left; the shaded side also keeps silver readable on white
   if(uHasM>0.5){
-    vec2 m=met(uv);
+    vec3 m=met(uv);
     if(m.x>0.003){
       vec2 e=1.4/uSim, mm=uv*uSim/uSim.x;
       vec2 g=vec2(met(uv-vec2(e.x,0.0)).x-met(uv+vec2(e.x,0.0)).x,met(uv-vec2(0.0,e.y)).x-met(uv+vec2(0.0,e.y)).x);
@@ -318,7 +323,14 @@ void main(){
       t=clamp(t,0.0,1.0);
       vec3 au=t<0.5?mix(vec3(0.17,0.085,0.008),vec3(0.50,0.28,0.035),t*2.0):mix(vec3(0.50,0.28,0.035),vec3(0.95,0.73,0.30),t*2.0-1.0);
       vec3 ag=t<0.5?mix(vec3(0.07,0.078,0.09),vec3(0.27,0.285,0.31),t*2.0):mix(vec3(0.27,0.285,0.31),vec3(0.82,0.85,0.88),t*2.0-1.0);
-      c=mix(c,mix(au,ag,clamp(m.y/m.x,0.0,1.0)),m.x);
+      float ks=clamp(m.y/m.x,0.0,1.0),kw=clamp(m.z/m.x,0.0,1.0);
+      vec3 body=vec3(0.0);
+      if(kw>0.0){ // 白墨: matt ground-shell white, a little uneven, coloured by what D holds
+        float cc=uMode<0.5?texture(uC,uv).r*uMet.x:0.0;
+        vec3 D=(Dv.rgb*(1.0-cc)+uStrokeA*cc)/max(m.z,0.02);
+        body=vec3(0.87,0.85,0.81)*exp(-D)*(1.0+0.16*(P.g-0.5)+0.10*(P.r-0.3)+0.05*(flake-0.5)+0.16*rim);
+      }
+      c=mix(c,au*max(1.0-ks-kw,0.0)+ag*ks+body*kw,m.x);
     }
   }
   // 落款: the seal is pressed last, in vermilion paste that takes the paper's grain; ink under it shows through
@@ -499,7 +511,7 @@ class InkEngine {
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbC); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbG); gl.clear(gl.COLOR_BUFFER_BIT);
-    this._clearMetal();
+    this._clearMetal(); this.hasMetal = !!kind.dark; // a dark sheet takes only metal and opaque paint
     this.cur = 0; this.simTime = 0;
     this.activeUntil = new Float64Array(this.nT); this.wasActive = new Uint8Array(this.nT);
     this.mark = new Uint8Array(this.nT);
@@ -706,9 +718,10 @@ class InkEngine {
     this.beginRecord();
     this.stroke = st; this.inStroke = true;
     this.strokeA = st.A.map(v => v * st.dens);
-    // [opacity as metal, 1 for silver, opacity as ink over metal]
+    // [opacity as metal or paint, 1 for silver, opacity as ink over metal, 1 for paint]
     if (st.metal) this.hasMetal = true;
-    this.strokeM = st.metal ? [Math.min(1, 0.8 + 0.3 * st.dens), st.metal === 2 ? 1 : 0, 0] : [0, 0, 1 - Math.exp(-(this.strokeA[0] + this.strokeA[1] + this.strokeA[2]) / 3)];
+    this.strokeM = st.metal ? [Math.min(1, 0.8 + 0.3 * st.dens), st.metal === 2 ? 1 : 0, 0, 0] : [0, 0, 1 - Math.exp(-(this.strokeA[0] + this.strokeA[1] + this.strokeA[2]) / 3), 0];
+    if (st.metal === 3) { const op = Math.min(1, 0.25 + 0.82 * st.dens); this.strokeM = [op, 0, 0, 1]; this.strokeA = st.A.map(v => v * op); }
     this.sBox = [1e9, 1e9, -1e9, -1e9];
   }
   stamp(segs, n) {
@@ -759,10 +772,12 @@ class InkEngine {
       tiles.forEach((t, i) => { const o = i * 6; d[o] = (t % this.tx) * TS; d[o + 1] = Math.floor(t / this.tx) * TS; d[o + 2] = TS; d[o + 3] = TS; d[o + 4] = d[o]; d[o + 5] = d[o + 1]; });
       // into both ping-pong buffers: where the stroke began may have settled already (a long stroke),
       // and a settled tile that differs between the two shows up as a blinking square
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      // on a dark sheet the colour is laid over (alpha = the stroke's opacity) instead of adding up
+      const over = this.kind.dark ? this.strokeM[0] : 0;
+      gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, over ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE, gl.ZERO, gl.ONE);
       for (const fb of this.fbD) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, this.W, this.H);
-        this._use(this.pMerge, { uTarget: [this.W, this.H], uA: this.strokeA }, { uC: this.Ct });
+        this._use(this.pMerge, { uTarget: [this.W, this.H], uA: this.strokeA, uOver: over }, { uC: this.Ct });
         this._drawTiles(d, tiles.length);
       }
       if (this.hasMetal) {
@@ -803,6 +818,10 @@ class InkEngine {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbM); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.uniform1f(this.pSplat.u.uMetal, 1);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+      if (this.kind.dark) {
+        gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.uniform1f(this.pSplat.u.uMetal, 2);
+        for (const fb of this.fbD) { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
+      }
     }
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
@@ -831,7 +850,7 @@ class InkEngine {
       if (ex * ex + ey * ey > r * r) continue;
       const k = gy * g.gw + gx;
       g.w[k] = Math.min(this.params.wmax || 2.3, g.w[k] + dw);
-      const thin = st.dens * Math.pow(st.dens, 0.9); // 薄墨: the run-off is mostly water
+      const thin = st.metal === 3 ? 1 : st.dens * Math.pow(st.dens, 0.9); // 薄墨: the run-off is mostly water
       g.ink[k * 4] = st.A[0] * thin; g.ink[k * 4 + 1] = st.A[1] * thin; g.ink[k * 4 + 2] = st.A[2] * thin; g.met[k] = st.metal || 0;
     }
   }
@@ -971,7 +990,7 @@ class InkEngine {
       uCanvas: mode ? [w, h] : [this.canvas.width, this.canvas.height], uSim: [this.W, this.H], uRect: mode ? [0, 0, w, h] : v.rect,
       uStrokeA: this.inStroke ? this.strokeA : [0, 0, 0], uPaper: this.kind.paperLin, uBg: v.bg, uGuideTint: v.guideTint,
       uGuide: v.guide, uGrid: v.grid, uShadow: v.shadow, uMode: mode ? 1 : 0, uBorder: this.kind.border ? 1 : 0, uSeal: this.hasSeal, uUnify: this.params.unify ? 1 : 0, uMatte: this.params.matte ? 1 : 0,
-      uHasM: this.hasMetal ? 1 : 0, uMet: this.inStroke ? this.strokeM : [0, 0, 0],
+      uHasM: this.hasMetal ? 1 : 0, uMet: this.inStroke ? this.strokeM : [0, 0, 0, 0], uDarkP: this.kind.dark ? 1 : 0, uGridTint: v.gridTint || [0, 0, 0],
     }, { uMt: this.Mt, uW: this.Wt[this.cur], uD: this.Dt[this.cur], uC: this.Ct, uP: this.Pt, uG: this.Gt, uS: this.St });
     gl.bindVertexArray(this.vFull);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

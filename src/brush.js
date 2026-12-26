@@ -222,7 +222,7 @@ class Brush {
     s[o] = x0; s[o + 1] = y0; s[o + 2] = x1; s[o + 3] = y1;
     s[o + 4] = r; s[o + 5] = water; s[o + 6] = crisp; s[o + 7] = sv;
     s[o + 8] = lobes; s[o + 9] = amp; s[o + 10] = c.metal || 0; s[o + 11] = 0;
-    s[o + 12] = c.A[0] * c.dens; s[o + 13] = c.A[1] * c.dens; s[o + 14] = c.A[2] * c.dens; s[o + 15] = c.wetK;
+    const de = c.metal === 3 ? 1 : c.dens; s[o + 12] = c.A[0] * de; s[o + 13] = c.A[1] * de; s[o + 14] = c.A[2] * de; s[o + 15] = c.wetK;
     this.sn++;
   }
   /* 墨だれ: a drop falls from the loaded brush as it reaches the paper */

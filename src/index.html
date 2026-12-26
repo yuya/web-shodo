@@ -285,6 +285,9 @@ ul.foot.fl{margin-top:8px;margin-bottom:0;padding-left:calc(16px + 1.1em)}ul.foo
 .sw2[aria-checked=true]::after{transform:translateX(20px)}
 .seg.sm{min-width:0;flex:0 1 230px}
 .seg.papers{margin:8px}
+.seg.tone{margin:0 8px 8px}.seg.tone i,.tones i{width:18px;height:18px;border-radius:50%;box-shadow:0 0 0 1px rgba(127,127,127,.5);flex:none}
+.tones{display:flex;align-items:center;gap:4px;padding:0 6px 0 12px;font:400 17px/1 var(--font);color:var(--label)}.tones span{flex:1;white-space:nowrap}
+.tones button{min-width:52px;height:44px;border:0;border-radius:10px;background:none;display:flex;align-items:center;justify-content:center;gap:6px;font:400 15px/1 var(--font);color:var(--label)}.tones button[aria-checked=true]{background:var(--fill-2);font-weight:700}
 .seg.papers button{flex-direction:column;justify-content:flex-end;gap:5px;min-height:96px;padding:10px 4px 8px}
 .seg.papers .pv{display:block;border-radius:1.5px;background:#f6f3eb;box-shadow:0 0 0 1px rgba(0,0,0,.18),0 1px 2px rgba(0,0,0,.12)}
 .seg.papers .pv.gold{box-shadow:0 0 0 1px rgba(0,0,0,.18),inset 0 0 0 1.5px #c9a64a}
@@ -406,7 +409,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     </div>
     <p class="foot">紙を立てると、筆を止めてたまった墨が下へ流れて垂れます。書道パフォーマンスのような書き方です。</p>
     <p class="gh" id="sPaperGh">用紙</p>
-    <div class="grp"><div class="seg papers" id="sPaper" role="radiogroup" aria-labelledby="sPaperGh"></div></div>
+    <div class="grp"><div class="seg papers" id="sPaper" role="radiogroup" aria-labelledby="sPaperGh"></div><div class="seg tone" id="sTone" role="radiogroup" aria-label="紙の色"></div></div>
     <p class="foot" id="paperNote"></p>
     <p class="gh">落款（印）</p>
     <div class="grp">

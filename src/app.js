@@ -7,18 +7,30 @@ const PAPERS = {
   shikishi: { id: 'shikishi', name: '色紙', w: 242, h: 272, rgb: [250, 247, 240], fib: 0.12, theta: 1.45, absorb: 0.62, laid: 0, border: 1, note: '金縁の色紙 24.2 × 27.2 cm。にじみにくい紙です。' },
 };
 for (const k in PAPERS) PAPERS[k].paperLin = PAPERS[k].rgb.map(srgbToLin);
+// 紙の色: every paper also comes dyed 紺 (as for 紺紙金泥) or 黒. Ink can't show on those, so everything is
+// written in opaque paint: 白墨 in place of the black inks, 金・銀, and the colours mixed with white (Ad)
+const TONES = { white: { name: '白' }, kon: { name: '紺', rgb: [25, 36, 74] }, kuro: { name: '黒', rgb: [29, 28, 29] } };
+const PAINT = [0.87, 0.85, 0.81]; // the white the paints start from (linear; engine.js, FS_COMP)
+const paperOf = (id, tone) => {
+  const p = PAPERS[id], t = TONES[tone];
+  if (!t || !t.rgb) return p;
+  p.dyed = p.dyed || {};
+  return p.dyed[tone] || (p.dyed[tone] = Object.assign({}, p, { dyed: null, dark: true, tone, rgb: t.rgb, paperLin: t.rgb.map(srgbToLin), name: `${t.name}の${p.name}` }));
+};
+const isDark = (St) => !!(TONES[St.tone] || TONES.white).rgb;
 const INKS = [
-  { id: 'sumi', name: '墨', A: [5.0, 5.2, 5.6] },
-  { id: 'aozumi', name: '青墨', A: [5.8, 5.35, 4.75] },
-  { id: 'chazumi', name: '茶墨', A: [3.8, 4.55, 5.9] },
+  { id: 'shiro', name: '白墨', A: [0.01, 0.015, 0.03], on: 'dark' },
+  { id: 'sumi', name: '墨', A: [5.0, 5.2, 5.6], on: 'light' },
+  { id: 'aozumi', name: '青墨', A: [5.8, 5.35, 4.75], on: 'light' },
+  { id: 'chazumi', name: '茶墨', A: [3.8, 4.55, 5.9], on: 'light' },
   { id: 'shu', name: '朱', A: [0.2, 3.0, 3.7] },
   // 金・銀 dye nothing: they lie on the sheet as an opaque metal layer (engine.js, M). ramp: shadow, body, light
   { id: 'kin', name: '金', A: [0, 0, 0], metal: 1, ramp: ['#73520f', '#bb902f', '#f7dd94'] },
   { id: 'gin', name: '銀', A: [0, 0, 0], metal: 2, ramp: ['#4a4d52', '#8e9196', '#e9ebee'] },
-  { id: 'beni', name: '紅', A: [0.5, 4.6, 2.6] },
-  { id: 'ai', name: '藍', A: [4.2, 3.25, 1.8] },
-  { id: 'murasaki', name: '紫', A: [2.2, 3.66, 1.55] },
-  { id: 'midori', name: '緑', A: [3.7, 1.7, 2.3] },
+  { id: 'beni', name: '紅', A: [0.5, 4.6, 2.6], Ad: [0.25, 2.9, 1.7] },
+  { id: 'ai', name: '藍', A: [4.2, 3.25, 1.8], Ad: [2.3, 1.25, 0.45] },
+  { id: 'murasaki', name: '紫', A: [2.2, 3.66, 1.55], Ad: [1.0, 1.8, 0.5] },
+  { id: 'midori', name: '緑', A: [3.7, 1.7, 2.3], Ad: [2.1, 0.75, 1.15] },
 ];
 /* brush anchors: params are interpolated in log-radius between these */
 const BRUSHES = [
@@ -63,7 +75,7 @@ const FEELS = {
   brisk: { thick: 15, fast: 400, min: 0.4, press: 1.0, wet: 0.7, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
   old: { thick: 40, fast: 1000, min: 0.36, press: 0.8, wet: 1.0, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
 };
-const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, FEELS.std), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', guide: { show: true, text: '道', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false, inkRun: false, autoRefill: false, brushV: 'new', nb: Object.fromEntries(NB_KEYS.map(k => [k, true])) };
+const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, FEELS.std), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', tone: 'white', guide: { show: true, text: '道', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false, inkRun: false, autoRefill: false, brushV: 'new', nb: Object.fromEntries(NB_KEYS.map(k => [k, true])) };
 
 const KEY = 'kakizome.v1';
 // ?play=<id>: replay a shared work's strokes (the 書いているところ on its page). Nothing is read from or
@@ -76,6 +88,7 @@ S.nb = Object.assign({}, DEF.nb, (S && S.nb) || {});
 S.guide = Object.assign({}, DEF.guide, (S && S.guide) || {});
 S.seal = Object.assign({}, DEF.seal, (S && S.seal) || {});
 if (!PAPERS[S.paper]) S.paper = 'hanshi';
+if (!TONES[S.tone]) S.tone = 'white';
 if (!(S.bstep >= 1 && S.bstep <= STEPS)) S.bstep = ({ fine: 2, mid: 6, big: 9, huge: 13 })[S.brush] || 9;
 S.bstep = Math.round(S.bstep);
 // v1 → v2: the size scale moved down one step (step 8 is now what 9 was), and 払い補助 became the default
@@ -115,15 +128,21 @@ catch (err) {
 
 /* ---------- inks ---------- */
 const hexToLin = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255].map(srgbToLin); };
+// the ink a setting means on its paper: the black inks turn into 白墨 on a dark sheet, and back on a white one
+function inkId(St = S) {
+  const i = INKS.find(i => i.id === St.ink), d = isDark(St);
+  return St.ink === 'custom' ? 'custom' : !i || (i.on && (i.on === 'dark') !== d) ? (d ? 'shiro' : 'sumi') : i.id;
+}
 function inkA(St = S) {
   if (St.ink === 'custom') {
-    const p = PAPERS[St.paper].paperLin, c = hexToLin(St.custom);
+    const p = isDark(St) ? PAINT : PAPERS[St.paper].paperLin, c = hexToLin(St.custom);
     return c.map((v, i) => clamp(-Math.log(Math.max(v, 0.0035) / p[i]), 0.02, 6));
   }
-  return (INKS.find(i => i.id === St.ink) || INKS[0]).A;
+  const i = INKS.find(i => i.id === inkId(St)); return isDark(St) && i.Ad || i.A;
 }
-const inkMetal = (St = S) => (St.ink !== 'custom' && INKS.find(i => i.id === St.ink) || {}).metal || 0;
-const swatchFill = (i) => i.ramp ? `linear-gradient(135deg,${i.ramp[1]} 8%,${i.ramp[2]} 38%,${i.ramp[1]} 58%,${i.ramp[0]})` : swatchColor(i.A);
+// 1 金, 2 銀, 3 opaque paint (anything else on a dark sheet), 0 ink
+const inkMetal = (St = S) => (INKS.find(i => i.id === inkId(St)) || {}).metal || (isDark(St) ? 3 : 0);
+const swatchFill = (i) => i.ramp ? `linear-gradient(135deg,${i.ramp[1]} 8%,${i.ramp[2]} 38%,${i.ramp[1]} 58%,${i.ramp[0]})` : swatchColor(isDark(S) && i.Ad || i.A);
 function swatchColor(A) { const p = PAPERS.hanshi.paperLin; return `rgb(${A.map((a, i) => linToSrgb(p[i] * Math.exp(-a * 0.82))).join(',')})`; }
 
 /* ---------- 筆 (src/brush2.js) ---------- */
@@ -165,7 +184,7 @@ function strokeCfg(pen, St = S, E = eng, simPerCss = E.W / view.rect.w) {
     flow: (0.7 + 0.6 * St.amount) * dilute, kas: 0.3 + 1.4 * St.kasure,
     splat: St.splatter ? B.splat * (0.3 + 1.4 * St.amount) : 0,
     dropChance: St.drops ? B.drop * (0.03 + 0.07 * St.amount) : 0,
-    A, metal: inkMetal(St), dens, wet: A.map(v => v * dens * 0.6), wetK: 0.6, wk: 4.2, tau: 0.0018,
+    A, metal: inkMetal(St), dens, wet: A.map(v => inkMetal(St) ? 0 : v * dens * 0.6), wetK: 0.6, wk: 4.2, tau: 0.0018,
     load0: nb && nb.ink ? (St === S ? dip.L : St.load ?? 1) : long ? clamp(0.7 + 0.6 * St.amount, 0.7, 1) : clamp(0.42 + 0.95 * St.amount, 0.42, 1), nb, harai: !!St.harai, feel: St.feel,
     ppm: E.ppm, simPerCss, pen, rand, seed: rand() * 100,
   };
@@ -175,7 +194,7 @@ function strokeCfg(pen, St = S, E = eng, simPerCss = E.W / view.rect.w) {
 const view = { z: 1, px: 0, py: 0, rect: { x: 0, y: 0, w: 1, h: 1 }, sw: 1, sh: 1, dpr: 1, bg: [0.89, 0.89, 0.93] };
 let needDraw = true;
 function setupPaper() {
-  const k = PAPERS[S.paper];
+  const k = paperOf(S.paper, S.tone);
   const budget = coarse ? 1.0e6 : 2.1e6;
   let ppm = coarse ? 2.8 : 4.0;
   ppm = Math.min(ppm, Math.sqrt(budget / (k.w * k.h)));
@@ -473,7 +492,12 @@ function paintPreview() {
   x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, W, H);
   const id = x.getImageData(0, 0, W, H), a = id.data, g = S.guide;
   const op = g.show ? g.opacity : 0, gop = g.show && g.grid ? op * 0.55 : 0;
-  const tint = g.color === 'shu' ? [0.98, 0.42, 0.3] : [0.42, 0.42, 0.44], P = k.rgb;
+  const tint = g.color === 'shu' ? [0.98, 0.42, 0.3] : [0.42, 0.42, 0.44], P = k.rgb, dk = k.dark ? guideTints(k) : null;
+  if (dk) for (let i = 0; i < a.length; i += 4) {
+    const t = Math.min(1, a[i] / 255 * op), gr = a[i + 1] / 255 * gop;
+    for (let c = 0; c < 3; c++) a[i + c] = t || gr ? linToSrgb(k.paperLin[c] * (1 + t * (dk.guideTint[c] - 1)) * (1 + gr * (dk.gridTint[c] - 1))) : P[c];
+    a[i + 3] = 255;
+  } else
   for (let i = 0; i < a.length; i += 4) {
     const t = Math.min(1, a[i] / 255 * op * 1.25), gr = a[i + 1] / 255 * gop;
     for (let c = 0; c < 3; c++) a[i + c] = P[c] * (1 - t * (1 - tint[c])) * (1 - gr * 0.5);
@@ -542,8 +566,15 @@ function viewUniforms() {
   return {
     rect: [r.x * d, r.y * d, r.w * d, r.h * d], bg: view.bg, shadow: view.dark || PLAY_ID ? 0.0 : 0.16,
     guide: g.show ? g.opacity : 0, grid: g.show && g.grid ? g.opacity * 0.55 : 0,
-    guideTint: g.color === 'shu' ? [0.98, 0.42, 0.3] : [0.42, 0.42, 0.44],
+    ...guideTints(eng.kind),
   };
+}
+// what the お手本 and its grid multiply the paper by: darker on white paper, paler on a dark sheet
+function guideTints(k) {
+  const shu = S.guide.color === 'shu';
+  if (!k || !k.dark) return { guideTint: shu ? [0.98, 0.42, 0.3] : [0.42, 0.42, 0.44], gridTint: [0, 0, 0] };
+  const to = (c) => c.map((v, i) => v / k.paperLin[i]);
+  return { guideTint: to(shu ? [0.34, 0.06, 0.035] : [0.2, 0.21, 0.24]), gridTint: to([0.2, 0.21, 0.24]) };
 }
 
 /* ---------- input ---------- */
@@ -756,9 +787,9 @@ function renderDock() {
   if ($('paperBtn')) paintPaperBtn();
   paintBrush();
   const inks = $('inks');
-  inks.innerHTML = INKS.map(i => `<button class="sw" role="radio" aria-checked="${i.id === S.ink}" aria-label="${i.name}" title="${i.name}" data-i="${i.id}" style="--c:${swatchFill(i)}"><i></i></button>`).join('')
+  const cur = inkId(), side = isDark(S) ? 'dark' : 'light';
+  inks.innerHTML = INKS.filter(i => !i.on || i.on === side).map(i => `<button class="sw" role="radio" aria-checked="${i.id === cur}" aria-label="${i.name}" title="${i.name}" data-i="${i.id}" style="--c:${swatchFill(i)}"><i></i></button>`).join('')
     + `<label class="sw custom${S.ink === 'custom' ? ' picked' : ''}" role="radio" aria-checked="${S.ink === 'custom'}" aria-label="好きな色" title="好きな色" style="--c:${S.custom}"><i></i><input type="color" id="customInk" value="${S.custom}" aria-label="好きな色を選ぶ"></label>`;
-  const k = PAPERS[S.paper], b = brushAt(S.bstep), ink = INKS.find(x => x.id === S.ink);
   const sel = inks.querySelector('[aria-checked=true]');
   if (sel && sel.scrollIntoView && renderDock.ready) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   renderDock.ready = true;
@@ -811,10 +842,13 @@ $('miShares').addEventListener('click', () => { closeMenu(); paintShares(); show
 
 /* ---------- 用紙 (toolbar) and 新しい紙 (top bar) menus ---------- */
 // each paper's shape at a fixed height (h px), so even the small ones read at icon size
-const PAPER_ICON = (p, h) => `<span class="pv${p.border ? ' gold' : ''}" style="width:${(h * p.w / p.h).toFixed(1)}px;height:${h}px"></span>`;
+var toneBg = (p) => p.dark ? `;background:rgb(${p.rgb});box-shadow:0 0 0 1px rgba(150,150,155,.65)${p.border ? ',inset 0 0 0 1.5px #c9a64a' : ''}` : '';
+const PAPER_ICON = (p, h) => `<span class="pv${p.border ? ' gold' : ''}" style="width:${(h * p.w / p.h).toFixed(1)}px;height:${h}px${toneBg(p)}"></span>`;
+const here = (id) => paperOf(id, S.tone); // each paper in the colour in use
+const toneRow = () => `<div class="tones" role="radiogroup" aria-label="紙の色"><span>紙の色</span>${Object.entries(TONES).map(([t, o]) => `<button role="radio" aria-checked="${t === S.tone}" data-t="${t}"><i style="background:rgb(${o.rgb || PAPERS.hanshi.rgb})"></i>${o.name}</button>`).join('')}</div>`;
 function paintPaperBtn() {
-  const p = PAPERS[S.paper]; $('paperIcon').outerHTML = PAPER_ICON(p, 19).replace('<span class="pv', '<span id="paperIcon" aria-hidden="true" class="pv');
-  $('paperName').textContent = p.name; $('paperBtn').setAttribute('aria-label', `用紙：${p.name}`);
+  const p = paperOf(S.paper, S.tone); $('paperIcon').outerHTML = PAPER_ICON(p, 19).replace('<span class="pv', '<span id="paperIcon" aria-hidden="true" class="pv');
+  $('paperName').textContent = PAPERS[S.paper].name; $('paperBtn').setAttribute('aria-label', `用紙：${p.name}`);
 }
 let popOpen = null;
 function openPop(menu, btn, html, up, byKey) {
@@ -840,10 +874,11 @@ const NEW_ITEM = '<button class="mi danger" role="menuitem" data-new="1">新し�
 $('paperBtn').addEventListener('click', (e) => {
   e.stopPropagation();
   if (popOpen && popOpen.btn.id === 'paperBtn') return closePop();
-  openPop($('paperMenu'), $('paperBtn'), Object.values(PAPERS).map(p => paperItem(p, p.name, p.id === S.paper)).join('') +
-    '<div class="msep"></div>' + NEW_ITEM, true, e.detail === 0);
+  openPop($('paperMenu'), $('paperBtn'), Object.values(PAPERS).map(p => paperItem(here(p.id), p.name, p.id === S.paper)).join('') +
+    '<div class="msep"></div>' + toneRow() + '<div class="msep"></div>' + NEW_ITEM, true, e.detail === 0);
 });
 $('paperMenu').addEventListener('click', (e) => {
+  const tb = e.target.closest('[data-t]'); if (tb) { closePop(); if (tb.dataset.t !== S.tone) startPaper(S.paper, { tone: tb.dataset.t }); return; }
   const b = e.target.closest('.mi'); if (!b) return; closePop();
   if (b.dataset.new) { if (!brush) newSheet(); return; }
   if (b.dataset.p !== S.paper) startPaper(b.dataset.p);
@@ -851,7 +886,7 @@ $('paperMenu').addEventListener('click', (e) => {
 $('newBtn').addEventListener('click', (e) => {
   e.stopPropagation();
   if (popOpen && popOpen.btn.id === 'newBtn') return closePop();
-  openPop($('newMenu'), $('newBtn'), Object.values(PAPERS).map(p => paperItem(p, `${p.name}で始める`, null)).join('') + '<div class="msep"></div>' + NEW_ITEM, false, e.detail === 0);
+  openPop($('newMenu'), $('newBtn'), Object.values(PAPERS).map(p => here(p.id)).map(p => paperItem(p, `${p.name}で始める`, null)).join('') + '<div class="msep"></div>' + NEW_ITEM, false, e.detail === 0);
 });
 $('newMenu').addEventListener('click', (e) => {
   const b = e.target.closest('.mi'); if (!b) return; closePop();
@@ -899,7 +934,7 @@ var PAINTS = {};
 const keepPaint = (el, paint) => { const sh = el.closest('section'); if (sh) (PAINTS[sh.id] = PAINTS[sh.id] || []).push(paint); return paint; };
 function segment(id, items, get, set) {
   const el = $(id);
-  const paint = () => { el.innerHTML = items.map(([v, l]) => `<button role="radio" aria-checked="${get() === v}" data-v="${v}">${l}</button>`).join(''); };
+  const paint = () => { el.innerHTML = (typeof items === 'function' ? items() : items).map(([v, l]) => `<button role="radio" aria-checked="${get() === v}" data-v="${v}">${l}</button>`).join(''); };
   el.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; set(b.dataset.v); paint(); });
   paint();
   return keepPaint(el, paint);
@@ -985,7 +1020,7 @@ function paintDip(L = dip.L) {
   const nb = nbOf(S), b = $('dipBtn'); b.hidden = !(nb && nb.ink);
   // the brush tip holds the ink: as it runs out, bare hair shows from the top down. The stone never runs low.
   dipLevel(L);
-  b.style.setProperty('--ink', inkMetal() ? INKS.find(i => i.id === S.ink).ramp[1] : swatchColor(inkA()));
+  b.style.setProperty('--ink', inkMetal() === 1 || inkMetal() === 2 ? INKS.find(i => i.id === S.ink).ramp[1] : swatchColor(inkA()));
   $('dipT').textContent = S.autoRefill ? '自動補充' : '墨を継ぐ';
   b.setAttribute('aria-label', `墨を継ぐ（筆の墨 残り${Math.round(L * 100)}%${S.autoRefill ? '、自動補充オン' : ''}）`);
 }
@@ -1012,24 +1047,26 @@ $('sReset').addEventListener('click', () => {
   dip.L = 1; (PAINTS.setSheet || []).forEach(p => p()); paintFeelValues(); nbPaint(); if (eng) eng.setVertical(S.vertical);
   toast('墨・筆・印を初期設定に戻しました');
 });
-const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + ' 紙を変えると、いま書いている作品は消えます。'; };
+const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + (isDark(S) ? ' 濃い紙では、墨は白墨になります。' : '') + ' 紙を変えると、いま書いている作品は消えます。'; };
 // each paper drawn to one common scale (the tallest, 書初, 44 px high), so the sizes compare at a glance
 const PAPER_PX = 44 / Math.max(...Object.values(PAPERS).map(p => p.h));
-const paperLabel = (p) => `<span class="pv${p.border ? ' gold' : ''}" style="width:${(p.w * PAPER_PX).toFixed(1)}px;height:${(p.h * PAPER_PX).toFixed(1)}px" aria-hidden="true"></span><span class="pn">${p.name}</span><span class="pd">${(p.w / 10).toFixed(1).replace(/\.0$/, '')}×${(p.h / 10).toFixed(1).replace(/\.0$/, '')} cm</span>`;
+const paperLabel = (p) => `<span class="pv${p.border ? ' gold' : ''}" style="width:${(p.w * PAPER_PX).toFixed(1)}px;height:${(p.h * PAPER_PX).toFixed(1)}px${toneBg(here(p.id))}" aria-hidden="true"></span><span class="pn">${p.name}</span><span class="pd">${(p.w / 10).toFixed(1).replace(/\.0$/, '')}×${(p.h / 10).toFixed(1).replace(/\.0$/, '')} cm</span>`;
 // 新しい紙: the same paper again (undo brings the work back) or another paper (it can't come back)
 function newSheet() { setSheetShare(null); eng.clearSheet(); tlClear(dip.L); dip.L = 1; dipNote(); paintDip(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); }
-async function startPaper(v, { ask = true } = {}) {
+async function startPaper(v, { ask = true, tone = S.tone } = {}) {
   if (brush) return;
-  const has = eng && eng.canUndo(), same = v === S.paper;
+  const has = eng && (eng.canUndo() || inked), same = v === S.paper && tone === S.tone, to = paperOf(v, tone).name, wasDark = isDark(S);
   if (has && ask) {
-    const ok = await confirmBox(same ? `${PAPERS[v].name}で新しく始めますか？` : `${PAPERS[v].name}に変えますか？`,
+    const ok = await confirmBox(same ? `${to}で新しく始めますか？` : `${tone === 'white' && tone !== S.tone ? '白の' : ''}${to}に変えますか？`,
       same ? 'いまの作品は消えます（取り消しで戻せます）。' : 'いまの作品は消えて、取り消しでも戻せません。', same ? '新しくする' : '紙を変える');
-    if (!ok) { paintPaper(); return; }
+    if (!ok) { paintPaper(); paintTone(); return; }
   }
   if (same) { if (has) newSheet(); return; }
-  dip.L = 1; paintDip(); S.paper = v; save(); setSheetShare(null); setupPaper(); tlReset(); inked = false; paintInkUI(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); paintPaperBtn();
+  dip.L = 1; paintDip(); S.paper = v; S.tone = tone; save(); setSheetShare(null); setupPaper(); tlReset(); inked = false; paintInkUI(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); paintTone(); paintPaperBtn(); paintDip();
+  if (wasDark !== isDark(S) && ['sumi', 'shiro'].includes(inkId())) toast(isDark(S) ? '濃い紙に合わせて、白墨にしました' : '黒い墨に戻しました');
 }
-const paintPaper = segment('sPaper', Object.values(PAPERS).map(p => [p.id, paperLabel(p)]), () => S.paper, v => { if (v !== S.paper) startPaper(v); });
+const paintPaper = segment('sPaper', () => Object.values(PAPERS).map(p => [p.id, paperLabel(p)]), () => S.paper, v => { if (v !== S.paper) startPaper(v); });
+const paintTone = segment('sTone', Object.entries(TONES).map(([t, o]) => [t, `<i style="background:rgb(${o.rgb || PAPERS.hanshi.rgb})" aria-hidden="true"></i>${o.name}`]), () => S.tone, v => { if (v !== S.tone) startPaper(S.paper, { tone: v }); });
 paperNote();
 $('guideBtn').addEventListener('click', () => { showSheet('guideSheet'); requestAnimationFrame(() => { paintPreview(); paintFontList(); }); });
 $('setBtn').addEventListener('click', () => showSheet('setSheet'));
@@ -1168,7 +1205,7 @@ function inkBox(work) {
   let tot = 0;
   for (let y = 0; y < H; y += st) for (let x = 0; x < W; x += st) {
     const i = (y * W + x) * 4;
-    if (lum(i) < ref - 40 || d[i] - d[i + 1] > 60) { cols[x]++; rows[y]++; tot++; }
+    if ((isDark(S) ? Math.abs(lum(i) - ref) > 40 : lum(i) < ref - 40) || d[i] - d[i + 1] > 60) { cols[x]++; rows[y]++; tot++; }
   }
   if (!tot) return { x: 0, y: 0, w: W, h: H };
   // the box that holds nearly all the ink: stray drops and specks far off (a fraction of a percent of it)
@@ -1363,6 +1400,7 @@ $('shareMake').addEventListener('click', async () => {
   try {
     const fd = new FormData(); fd.append('og', shareBlobs.ogB, 'og.jpg');
     if (shareBlobs.tl) fd.append('tl', shareBlobs.tl, 'strokes.bin');
+    fd.append('tone', S.tone);
     fd.append('img', shareBlobs.imgB, shareBlobs.imgB.type === 'image/webp' ? 'img.webp' : 'img.jpg');
     const res = await fetch('api/share', { method: 'POST', body: fd });
     const j = await res.json().catch(() => ({}));
@@ -1443,7 +1481,7 @@ async function saveSheet(keepFlag) {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     c.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0);
     const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-    if (blob) await idbDo('readwrite', st => st.put({ paper: S.paper, blob, t: Date.now(), tl: { recs: tlLive(), base: tl.base } }, 'sheet'));
+    if (blob) await idbDo('readwrite', st => st.put({ paper: S.paper, tone: S.tone, blob, t: Date.now(), tl: { recs: tlLive(), base: tl.base } }, 'sheet'));
   } catch (e) { console.warn('save failed', e); }
 }
 async function restoreSheet() {
@@ -1451,7 +1489,7 @@ async function restoreSheet() {
   if (!window.indexedDB || !window.createImageBitmap) return;
   try {
     const v = await idbDo('readonly', st => st.get('sheet'));
-    if (!v || !v.blob || v.paper !== S.paper || eng.canUndo() || brush) return;
+    if (!v || !v.blob || v.paper !== S.paper || (v.tone || 'white') !== S.tone || eng.canUndo() || brush) return;
     const bmp = await createImageBitmap(v.blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     if (eng.canUndo() || brush) return; // already writing: don't paint over it
     eng.restore(bmp); if (bmp.close) bmp.close(); checkInkSoon();
@@ -1472,7 +1510,7 @@ window.addEventListener('pagehide', flushSave);
 async function tlPack() {
   const { recs, base } = tlPlan();
   if (base || !recs.length || recs.length > 400 || !window.CompressionStream) return null; // a restored sheet can't be replayed
-  const out = { v: 1, paper: S.paper, seal: S.seal.on ? { chars: sealChars().join(''), style: S.seal.style } : null, recs: [] };
+  const out = { v: 1, paper: S.paper, tone: S.tone, seal: S.seal.on ? { chars: sealChars().join(''), style: S.seal.style } : null, recs: [] };
   for (const r of recs) {
     let px = 0, py = 0, pt = 0;
     const ev = r.ev.map((e) => {
@@ -1491,10 +1529,10 @@ async function tlPack() {
 
 const num = (v, a, b, d) => (typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : d);
 // someone else's data: rebuild every setting from known values, with the defaults for anything odd
-function tlSettingsSafe(s0, paper) {
+function tlSettingsSafe(s0, paper, tone) {
   const s = s0 && typeof s0 === 'object' ? s0 : {}, f = s.feel && typeof s.feel === 'object' ? s.feel : {};
   return {
-    paper, bstep: Math.round(num(s.bstep, 1, STEPS, DEF.bstep)),
+    paper, tone, bstep: Math.round(num(s.bstep, 1, STEPS, DEF.bstep)),
     ink: s.ink === 'custom' || INKS.some(i => i.id === s.ink) ? s.ink : 'sumi',
     custom: /^#[0-9a-f]{6}$/i.test(s.custom || '') ? s.custom : DEF.custom,
     density: num(s.density, 0, 1, DEF.density), amount: num(s.amount, 0, 1, DEF.amount), bleed: num(s.bleed, 0, 1, DEF.bleed),
@@ -1509,7 +1547,7 @@ async function tlUnpack(blob) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (n > 4e6) throw new Error('too big'); parts.push(value); }
   const d = JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
   if (!d || d.v !== 1 || !PAPERS[d.paper] || !Array.isArray(d.recs) || d.recs.length > 400) throw new Error('bad data');
-  const k = PAPERS[d.paper], lim = (v, hi) => num(v, -hi, hi * 2, 0);
+  const tone = TONES[d.tone] ? d.tone : 'white', k = PAPERS[d.paper], lim = (v, hi) => num(v, -hi, hi * 2, 0);
   let total = 0;
   const recs = d.recs.map((r) => {
     if (!r || !Array.isArray(r.ev) || r.ev.length < 2 || (total += r.ev.length) > 300000) throw new Error('bad stroke');
@@ -1529,10 +1567,10 @@ async function tlUnpack(blob) {
     const fx = (Array.isArray(r.fx) ? r.fx.slice(0, 200) : []).filter(e => Array.isArray(e) && e.length >= 10).map(e => [
       lim(e[0] / 20, k.w), lim(e[1] / 20, k.h), lim(e[2] / 20, k.w), lim(e[3] / 20, k.h), num(e[4], 1, 3000, 50) / 100,
       num(e[5], 0, 400, 100) / 100, num(e[6], 0, 100, 90) / 100, Math.round(num(e[7], 3, 12, 6)), num(e[8], 0, 300, 50) / 1000, num(e[9], 0, 600000, 0), num(e[10], 0, 1000, 500) / 1000]);
-    return { s: tlSettingsSafe(r.s, d.paper), pen: !!r.pen, cpm: num(r.cpm, 0.2, 40, 3), sd: num(r.sd, 0, 100, null), fx, ev };
+    return { s: tlSettingsSafe(r.s, d.paper, tone), pen: !!r.pen, cpm: num(r.cpm, 0.2, 40, 3), sd: num(r.sd, 0, 100, null), fx, ev };
   });
   const seal = d.seal && typeof d.seal.chars === 'string' ? { chars: Array.from(d.seal.chars).slice(0, 4).join(''), style: d.seal.style === 'shu' ? 'shu' : 'haku' } : null;
-  return { paper: d.paper, seal, recs };
+  return { paper: d.paper, tone, seal, recs };
 }
 
 var play = { on: false, recs: [], i: 0, B: null, local: 0, ei: 0, wait: 0, speed: 1, last: 0, seal: null, fin: null };
@@ -1560,7 +1598,7 @@ async function playLoad(id) {
     if (!r.ok) throw new Error('http ' + r.status);
     const d = await tlUnpack(await r.blob());
     play.recs = d.recs; play.seal = d.seal;
-    S.paper = d.paper; S.seal = d.seal ? { on: true, text: d.seal.chars, style: d.seal.style } : { on: false, text: '', style: 'haku' };
+    S.paper = d.paper; S.tone = d.tone; S.seal = d.seal ? { on: true, text: d.seal.chars, style: d.seal.style } : { on: false, text: '', style: 'haku' };
     // like the video export: at most 6 s a round — the writing within 5 s (real time when it's shorter,
     // sped up when longer), then about 1 s of the finished work
     const total = d.recs.reduce((a, r) => a + (r.ev[r.ev.length - 1][1] || 0) / 1000 + PLAY_GAP, 0) + 0.3;

@@ -63,6 +63,8 @@ export async function onRequestPost({ request, env }) {
   const delKey = newId(22);
   const meta = { created: new Date().toISOString(), del: await sha256hex(delKey) };
   if (tlBuf) meta.tl = '1';
+  const tone = form.get('tone'); // 紙の色: the page waits for the replay on paper of this colour
+  if (tone === 'kon' || tone === 'kuro') meta.tone = tone;
   const put = (name, f) => bucket.put(`s/${id}/${name}.${f.type}`, f.buf, {
     httpMetadata: { contentType: f.type === 'webp' ? 'image/webp' : 'image/jpeg', cacheControl: 'public, max-age=3600' },
     customMetadata: meta,
