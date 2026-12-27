@@ -111,7 +111,7 @@ else if (FEELS[S.feel.preset]) Object.assign(S.feel, FEELS[S.feel.preset]); // a
 if (PLAY_ID) { S.guide.show = false; S.tipsSeen = true; S.shareMotion = false; }
 if ((S.v || 1) < 2) { S.bstep = clamp(S.bstep - 1, 1, STEPS); S.harai = true; S.v = 2; }
 if (!GFONTS[S.guide.font]) S.guide.font = 'kaisho';
-const save = () => { if (PLAY_ID) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
+const save = () => { if (PLAY_ID) return; if (eng) sampleSoon(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('ink');
@@ -909,12 +909,12 @@ function showSheet(id) {
   sh.hidden = false; sc.hidden = false;
   sh.getBoundingClientRect();
   sh.classList.add('on'); sc.classList.add('on');
-  openSheet = sh;
-  setTimeout(() => { const f = sh.querySelector('.done'); if (f) f.focus({ preventScroll: true }); }, 60);
+  openSheet = sh; if (id === 'setSheet') sampleSoon();
+  setTimeout(() => { const f = id === 'welcomeSheet' ? sh : sh.querySelector('.done'); if (f) f.focus({ preventScroll: true }); }, 60);
 }
 function closeSheet(instant) {
   const sh = openSheet; if (!sh) return;
-  openSheet = null;
+  openSheet = null; if (sh.id === 'setSheet') sampleFree();
   sh.classList.remove('on'); $('scrim').classList.remove('on');
   sh.style.transform = '';
   const fin = () => { if (openSheet !== sh) sh.hidden = true; if (!openSheet) $('scrim').hidden = true; };
@@ -922,6 +922,8 @@ function closeSheet(instant) {
   if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
 }
 $('scrim').addEventListener('click', () => closeSheet());
+$('wSet').addEventListener('click', () => showSheet('setSheet'));
+$('welcomeAgain').addEventListener('click', () => showSheet('welcomeSheet'));
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeSheet()));
 document.querySelectorAll('.sheet').forEach(sh => {
   // drag the grabber / header down to dismiss
@@ -1002,7 +1004,13 @@ slider('sDensity', () => S.density, v => { S.density = v; save(); });
 const touchNote = () => { $('touchNote').textContent = S.touch === 'dyn'
   ? '躍動：ゆっくりで太く、速く動かすと糸のように細くなります。紙から離さず続け書きすると映えます。かすれを少にすると縁がなめらかに、多にすると荒々しくなります。'
   : '標準：太さがそろいやすく、楷書やかなが書きやすい筆です。'; };
-segment('sTouch', [['std', '標準'], ['dyn', '躍動']], () => S.touch, v => { S.touch = v; save(); touchNote(); });
+const touchPaint = () => { for (const id of ['sTouch', 'wTouch']) $(id).innerHTML = touchCards(); };
+for (const id of ['sTouch', 'wTouch']) $(id).addEventListener('click', (e) => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  S.touch = b.dataset.v; save(); touchNote();
+  document.querySelectorAll('.tch [data-v]').forEach(x => x.setAttribute('aria-checked', String(x.dataset.v === S.touch))); // no redraw: the pictures would blink
+});
+touchPaint(); keepPaint($('sTouch'), touchPaint);
 touchNote();
 slider('sAmount', () => S.amount, v => { S.amount = v; save(); });
 slider('sKasure', () => S.kasure, v => { S.kasure = v; save(); });
@@ -1763,6 +1771,10 @@ if (eng) {
   restoreSheet();
   if (PLAY_ID) playLoad(PLAY_ID);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { needDraw = true; kick(); });
-  if (!S.tipsSeen && !PLAY_ID) setTimeout(() => toast('ゆっくり書くと太く、速く払うとかすれます', 5200), 600);
+  if (!S.tipsSeen && !PLAY_ID) setTimeout(() => {
+    // the first visit: a short guide, once. Where nothing can be remembered it would come every time, so not there
+    let kept = false; if (!S.welcomed) { S.welcomed = true; save(); try { kept = JSON.parse(localStorage.getItem(KEY)).welcomed === true; } catch (e) { /* no storage */ } }
+    if (kept && !openSheet && !brush) showSheet('welcomeSheet'); else toast('ゆっくり書くと太く、速く払うとかすれます', 5200);
+  }, 600);
 }
 /*__TEST__*/

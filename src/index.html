@@ -296,6 +296,14 @@ ul.foot.fl{margin-top:8px;margin-bottom:0;padding-left:calc(16px + 1.1em)}ul.foo
 .sw2[aria-checked=true]{background:var(--green)}
 .sw2[aria-checked=true]::after{transform:translateX(20px)}
 .seg.sm{min-width:0;flex:0 1 230px}
+.tchr{flex-direction:column;align-items:stretch;gap:10px;padding-bottom:14px}
+.tch{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tch button,.tch figure{margin:0;padding:0 0 9px;border:0;border-radius:12px;overflow:hidden;background:var(--fill-2);color:var(--label);font:400 12px/1.3 var(--font);text-align:center;display:block}
+.tch img{display:block;width:100%;aspect-ratio:100/64;object-fit:cover;margin-bottom:8px;-webkit-user-drag:none}
+.tch b{display:block;font:700 15px/1.3 var(--font)}.tch small{display:block;font:400 12px/1.35 var(--font);color:var(--label-2)}
+.tch button[aria-checked=true]{box-shadow:inset 0 0 0 2.5px var(--accent)}.tch button[aria-checked=true] b{color:var(--accent-text)}
+.tch button[aria-checked=true] img{clip-path:inset(2.5px 2.5px 0 round 10px 10px 0 0)}
+#welcomeSheet{outline:none}#welcomeSheet .tch{padding:12px}#welcomeSheet .btn{margin-top:10px}#welcomeSheet .btn.pri{margin-top:20px}
 .seg.papers{margin:8px}
 .seg.tone{margin:0 8px 8px}.seg.tone i,.tones i{width:18px;height:18px;border-radius:50%;box-shadow:0 0 0 1px rgba(127,127,127,.5);flex:none}
 .tones{display:flex;align-items:center;gap:4px;padding:0 6px 0 12px;font:400 17px/1 var(--font);color:var(--label)}.tones span{flex:1;white-space:nowrap}
@@ -405,7 +413,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     </div>
     <p class="gh">筆</p>
     <div class="grp">
-      <div class="r"><span id="sTouchL">書き味</span><div class="seg sm" id="sTouch" role="radiogroup" aria-labelledby="sTouchL"></div></div>
+      <div class="r tchr"><span id="sTouchL">書き味</span><div class="tch" id="sTouch" role="radiogroup" aria-labelledby="sTouchL"></div></div>
       <div class="r"><label for="sKasure">かすれ</label><div class="sl"><span>少</span><input type="range" id="sKasure" min="0" max="1" step="0.01"><span>多</span></div></div>
       <div class="r"><label for="sBleed">にじみ</label><div class="sl"><span>少</span><input type="range" id="sBleed" min="0" max="1" step="0.01"><span>多</span></div></div>
     </div>
@@ -552,7 +560,25 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 <section class="sheet" id="helpSheet" role="dialog" aria-modal="true" aria-labelledby="hT" hidden>
   <div class="grab" aria-hidden="true"></div>
   <div class="sh"><h2 id="hT">書き方のコツ</h2><button class="done" data-close>完了</button></div>
-  <div class="sb"><div class="grp"><ul class="tips" id="tips"></ul></div></div>
+  <div class="sb"><div class="grp"><ul class="tips" id="tips"></ul></div>
+    <button class="btn sec reset" id="welcomeAgain">はじめの案内を見る</button></div>
+</section>
+
+<section class="sheet" id="welcomeSheet" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="wT" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="wT">はじめに</h2><button class="done" data-close>閉じる</button></div>
+  <div class="sb">
+    <p class="gh" id="wTouchL">書き味を選ぶ</p>
+    <div class="grp"><div class="tch" id="wTouch" role="radiogroup" aria-labelledby="wTouchL"></div></div>
+    <p class="foot">躍動は、ゆっくりで太く、速いと糸のように細くなる筆です。続け書きに向いています。あとから設定で変えられます。</p>
+    <p class="gh">紙と墨の色</p>
+    <div class="grp"><div class="tch">
+      <figure><img src="{{IMG:kon-kin}}" alt="紺の紙に金で書いた「心」"><b>紺の紙に金</b></figure>
+      <figure><img src="{{IMG:kuro-shiro}}" alt="黒の紙に白墨で書いた「之」"><b>黒の紙に白墨</b></figure></div></div>
+    <p class="foot">紙の色は画面下の「用紙」、墨の色はその左の丸から選べます。かすれ、にじみ、墨の減り方は「設定」で変えられます。</p>
+    <button class="btn pri" id="wGo" data-close>書いてみる</button>
+    <button class="btn sec" id="wSet">設定を見る</button>
+  </div>
 </section>
 
 <div class="alert glass" id="alert" role="alertdialog" aria-modal="true" aria-labelledby="aT" aria-describedby="aM">

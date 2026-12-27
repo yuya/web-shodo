@@ -1,6 +1,7 @@
 window.__kz = {
   eng, S, view, BRUSHES, INKS, PAPERS,
   tlPack: () => tlPack(),
+  sample(o, name, ppm) { const t = performance.now(), f = sampleInk(Object.assign({}, S, o), name, ppm), c = document.createElement('canvas'); c.width = f.w; c.height = f.h; c.getContext('2d').putImageData(new ImageData(f.data, f.w, f.h), 0, 0); return [c.toDataURL('image/png'), performance.now() - t]; },
   makeTimelapse: (f) => makeTimelapse(f),
   shareText: (u) => shareText(u),
   inkBox: (c) => inkBox(c),

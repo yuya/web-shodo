@@ -16,8 +16,19 @@ def read(*p):
 
 
 html = read('src', 'index.html')
-js = "(() => {\n'use strict';\n" + read('public', 'haptic.js') + "\n" + read('src', 'engine.js') + "\n" + read('src', 'brush.js') + "\n" + read('src', 'brush2.js') + "\n" + read('src', 'encode.js') + "\n" + read('src', 'timelapse.js') + "\n" + read('src', 'app.js') + "\n})();"
+js = "(() => {\n'use strict';\n" + read('public', 'haptic.js') + "\n" + read('src', 'engine.js') + "\n" + read('src', 'brush.js') + "\n" + read('src', 'brush2.js') + "\n" + read('src', 'encode.js') + "\n" + read('src', 'timelapse.js') + "\n" + read('src', 'sample.js') + "\n" + read('src', 'app.js') + "\n})();"
 js = js.replace('/*__TEST__*/', read('test', 'hook.js') if test else '')
+# {{IMG:name}} -> src/img/name.webp as a data URI
+import base64, re
+
+
+def img(m):
+    with open(os.path.join(ROOT, 'src', 'img', m.group(1) + '.webp'), 'rb') as f:
+        return 'data:image/webp;base64,' + base64.b64encode(f.read()).decode()
+
+
+IMG = re.compile(r'\{\{IMG:([\w-]+)\}\}')
+js, html = IMG.sub(img, js), IMG.sub(img, html)
 marker = '{\n/*__SCRIPT__*/\n}'
 assert marker in html, 'script placeholder missing in src/index.html'
 html = html.replace(marker, js)
