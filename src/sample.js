@@ -52,8 +52,8 @@ function sampleInk(St, name, ppm) {
 }
 
 /* the two cards of the settings (and of the first-visit guide): a still picture first, then the live sample */
-const TOUCH = [['std', '標準', '太さがそろう'], ['dyn', '躍動', '太い細いが大きい']];
-const touchCards = () => TOUCH.map(([v, l, d]) => `<button role="radio" aria-checked="${S.touch === v}" data-v="${v}"><img data-s="${v}" src="${SAMPLE_IMG[v]}" alt="" draggable="false"><b>${l}</b><small>${d}</small></button>`).join('');
+const TOUCH = [['std', '標準'], ['dyn', '躍動']];
+const touchCards = () => TOUCH.map(([v, l]) => `<button role="radio" aria-checked="${S.touch === v}" data-v="${v}"><img data-s="${v}" src="${SAMPLE_IMG[v]}" alt="" draggable="false"><b>${l}</b></button>`).join('');
 let sampleT = 0, sampleSig = '';
 function sampleSoon() { // redrawn a moment after the last change, only while the settings are open
   if (!eng || !openSheet || openSheet.id !== 'setSheet') return;
