@@ -1137,6 +1137,7 @@ $('aYes').addEventListener('click', () => closeAlert(true));
 /* ---------- toast ---------- */
 let toastT = 0;
 function toast(msg, ms) {
+  if (openSheet) { sheetToast(msg, ms); return; } // the usual place is behind the sheet
   const t = $('toast'); t.textContent = msg; t.classList.add('on');
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 1600);
 }
@@ -1228,7 +1229,7 @@ $('saveGo').addEventListener('click', async () => {
   const name = `web-shodo-${fileStamp()}.${extOf(blob)}`;
   if (!dl) { const a = document.createElement('a'); a.href = blobUrl; a.download = name; document.body.appendChild(a); a.click(); a.remove(); closeSheet(); return; }
   const go = $('saveGo'); go.disabled = true;
-  try { const r = await dl.save({ filename: name, data: blob }); if (r && r.status === 'saved') toast('保存しました'); closeSheet(); }
+  try { const r = await dl.save({ filename: name, data: blob }); if (r && r.status === 'saved') { closeSheet(); toast('保存しました'); } else closeSheet(); }
   catch (err) {
     const code = err && err.code;
     if (code === 'declined') { /* viewer said no */ }
@@ -1430,7 +1431,7 @@ async function shareText(url) {
 }
 // a toast that shows above an open sheet (the usual one sits under it)
 let ftoastT = 0;
-function sheetToast(msg) { const t = $('ftoast'); t.textContent = msg; t.classList.add('on'); clearTimeout(ftoastT); ftoastT = setTimeout(() => t.classList.remove('on'), 2200); }
+function sheetToast(msg, ms) { const t = $('ftoast'); t.textContent = msg; t.classList.add('on'); clearTimeout(ftoastT); ftoastT = setTimeout(() => t.classList.remove('on'), ms || 2200); }
 $('shareMake').addEventListener('click', async () => {
   if (!shareBlobs) return;
   const mk = $('shareMake'), note = $('shareNote');
