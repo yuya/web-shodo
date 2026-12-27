@@ -1078,7 +1078,7 @@ toggle('sHarai', () => S.harai, v => { S.harai = v; save(); });
 toggle('sSplatter', () => S.splatter, v => { S.splatter = v; save(); });
 toggle('sDrops', () => S.drops, v => { S.drops = v; save(); });
 toggle('sVertical', () => S.vertical, v => { S.vertical = v; save(); if (eng) eng.setVertical(v); });
-// 初期設定に戻す: お手本 (text, name, typeface, layout) / 墨・筆・印 (everything in its sheet but the paper)
+// 初期設定に戻す: お手本 (text, name, typeface, layout) / 筆・墨・印 (everything in its sheet but the paper)
 const clone = (o) => JSON.parse(JSON.stringify(o));
 $('gReset').addEventListener('click', () => {
   S.guide = clone(DEF.guide); save();
@@ -1091,7 +1091,7 @@ $('sReset').addEventListener('click', () => {
   S.seal = clone(DEF.seal); $('sealText').value = S.seal.text; paintSealRows(); drawGuide();
   S.feel = clone(DEF.feel); $('fPreset').value = S.feel.preset; save();
   dip.L = 1; (PAINTS.setSheet || []).forEach(p => p()); paintFeelValues(); touchNote(); nbPaint(); if (eng) eng.setVertical(S.vertical);
-  toast('墨・筆・印を初期設定に戻しました');
+  toast('筆・墨・印を初期設定に戻しました');
 });
 const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + (isDark(S) ? ' 濃い紙では、墨は白墨になります。' : '') + ' 紙を変えると、いま書いている作品は消えます。'; };
 // each paper drawn to one common scale (the tallest, 書初, 44 px high), so the sizes compare at a glance
