@@ -75,7 +75,7 @@ const FEELS = {
   brisk: { thick: 15, fast: 400, min: 0.4, press: 1.0, wet: 0.7, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
   old: { thick: 40, fast: 1000, min: 0.36, press: 0.8, wet: 1.0, lean: 0.85, inDep: 3, rKeep: 0.7, rLen: 0.2, rTurn: 0.22 },
 };
-const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, FEELS.std), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, touch: 'std', pace: 380, size: 0.5, splatter: true, drops: true, vertical: false, stab: 'off', harai: true, paper: 'hanshi', tone: 'white', guide: { show: true, text: '道', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false, inkRun: false, autoRefill: false, brushV: 'new', nb: Object.fromEntries(NB_KEYS.map(k => [k, true])) };
+const DEF = { v: 2, feel: Object.assign({ preset: 'std', hud: false }, FEELS.std), bstep: 8, ink: 'sumi', custom: '#2c4f86', density: 0.9, amount: 0.6, bleed: 0.5, kasure: 0.5, touch: 'std', pace: 380, size: 0.5, splatter: true, drops: true, vertical: false, lefty: false, stab: 'off', harai: true, paper: 'hanshi', tone: 'white', guide: { show: true, text: '道', name: '', font: 'kaisho', color: 'sumi', opacity: 0.3, grid: false, wrap: 'auto', size: 1 }, seal: { on: false, text: '', style: 'haku' }, shareMotion: true, tipsSeen: false, inkRun: false, autoRefill: false, brushV: 'new', nb: Object.fromEntries(NB_KEYS.map(k => [k, true])) };
 
 const KEY = 'kakizome.v1';
 // ?play=<id>: replay a shared work's strokes (the 書いているところ on its page). Nothing is read from or
@@ -1027,21 +1027,23 @@ const NB_UI = [['最優先', [['tome', '止めの形', '丸い玉をやめ、斜
   ['形', [['harai', '左払い・はねの先', '速さで先の長さと細さが変わる'], ['migi', '右払い', '角ばらず、なめらかに抜ける'], ['kado', '転折の肩', '折れる所を角ばらせる'], ['iri', '書き始め', '離れた点・針・首のくびれをなくす']]],
   ['墨の味', [['kasure', 'かすれ', '毛が割れ、紙の目に引っかかる'], ['kuro', '重なりの黒', '濃墨の重なりを一つの黒にする（紙全体に効く）'], ['teri', '照りを消す', '濡れた灰色の光をなくす（紙全体に効く）'], ['tilt', 'ペンの傾き', '寝かせると太く、かすれる']]]];
 $('nbList').innerHTML = NB_UI.map(([h, L]) => `<p class="gh">${h}</p><div class="grp">` + L.map(([k, n, d]) => `<div class="r"><span id="nb_${k}L" class="nbl">${n}<small>${d}</small></span><button class="sw2" role="switch" id="nb_${k}" aria-labelledby="nb_${k}L"></button></div>`).join('') + '</div>').join('');
-const nbPaint = () => { $('nbBox').hidden = S.brushV === 'old'; $('sRefillRow').hidden = !S.inkRun; paintDip(); applySim(); needDraw = true; kick(); };
+const nbPaint = () => { $('nbBox').hidden = S.brushV === 'old'; $('sRefillRow').hidden = $('sLeftRow').hidden = !S.inkRun; paintDip(); applySim(); needDraw = true; kick(); };
 segment('sBrushV', [['old', '旧型'], ['new', '新型']], () => S.brushV, v => { S.brushV = v; save(); nbPaint(); });
 const NB_SW = NB_KEYS.filter(k => k !== 'ink');
 NB_SW.forEach(k => toggle('nb_' + k, () => S.nb[k], v => { S.nb[k] = v; save(); nbPaint(); }));
 // 墨が減っていく / 自動で墨を継ぐ
 toggle('sInkRun', () => S.inkRun, v => { S.inkRun = v; dip.L = 1; dipNote(); save(); nbPaint(); });
+const handed = () => document.body.classList.toggle('lefty', !!S.lefty); handed();
+toggle('sLeft', () => S.lefty, v => { S.lefty = v; save(); handed(); inkLv(); });
 toggle('sRefill', () => S.autoRefill, v => { S.autoRefill = v; if (v && dip.L < 0.5) { dip.L = 1; dipNote(); } save(); paintDip(); });
 const nbAll = (v) => { NB_SW.forEach(k => { S.nb[k] = v; $('nb_' + k).setAttribute('aria-checked', v); }); save(); nbPaint(); };
 $('nbOn').addEventListener('click', () => nbAll(true)); $('nbOff').addEventListener('click', () => nbAll(false));
 const dipLevel = (L) => { if (dip.shown !== undefined && Math.abs(L - dip.shown) > 0.005) inkLv(L); dip.shown = L; $('dipInk').style.transform = `translateY(${(9.5 + (1 - L) * 27).toFixed(1)}px)`; }; // a full brush is inked to about 八分目
 /* the level shows itself beside the paper while the ink changes, then slips away; left of the sheet, clear of
-   a right hand, and it fades when the brush itself comes near */
+   a right hand (right of it with 左手で書く), and it fades when the brush itself comes near */
 function inkLv(L = dip.L) {
   const nb = nbOf(S), el = $('inkLv'); if (!eng || !(nb && nb.ink)) { el.classList.remove('on'); return; }
-  el.style.left = Math.max(10, view.rect.x - 46) + 'px';
+  el.style.left = (S.lefty ? Math.min(view.sw - 40, view.rect.x + view.rect.w + 16) : Math.max(10, view.rect.x - 46)) + 'px';
   el.firstElementChild.style.setProperty('--lv', clamp(L, 0, 1).toFixed(3)); el.classList.toggle('low', L < 0.2);
   el.classList.add('on'); clearTimeout(inkLv.t); inkLv.t = setTimeout(inkLvOff, 1300);
 }
