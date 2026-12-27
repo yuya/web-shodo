@@ -656,7 +656,7 @@ function endStroke(t) {
     dipNote(); paintDip();
   }
   if (brush.pace) { S.pace = Math.round(brush.pace); save(); } // 躍動 remembers how fast this hand usually goes
-  brush = null; strokeId = null; sheetChanged = true; miniStale = true; inked = true; paintInkUI();
+  brush = null; strokeId = null; sheetChanged = true; workV++; miniStale = true; inked = true; paintInkUI();
   updateUndo(); kick();
 }
 function cancelStroke() {
@@ -775,8 +775,8 @@ function dipForth() {
   if (typeof L === 'number') { dip.L = L; paintDip(); }
 }
 const dipNote = () => { const r = tl.recs[tl.pos - 1]; if (r) r.after = dip.L; };
-function doUndo() { if (brush || !eng.undo()) return false; { tlUndo(); dipBack(); sheetChanged = true; miniStale = true; updateUndo(); checkInkSoon(); kick(); } return true; }
-function doRedo() { if (brush || !eng.redo()) return false; { tlRedo(); dipForth(); sheetChanged = true; miniStale = true; updateUndo(); checkInkSoon(); kick(); } return true; }
+function doUndo() { if (brush || !eng.undo()) return false; { tlUndo(); dipBack(); sheetChanged = true; workV++; miniStale = true; updateUndo(); checkInkSoon(); kick(); } return true; }
+function doRedo() { if (brush || !eng.redo()) return false; { tlRedo(); dipForth(); sheetChanged = true; workV++; miniStale = true; updateUndo(); checkInkSoon(); kick(); } return true; }
 $('undoBtn').addEventListener('click', doUndo);
 $('redoBtn').addEventListener('click', doRedo);
 document.addEventListener('keydown', (e) => {
@@ -1098,7 +1098,7 @@ const paperNote = () => { $('paperNote').textContent = PAPERS[S.paper].note + (i
 const PAPER_PX = 44 / Math.max(...Object.values(PAPERS).map(p => p.h));
 const paperLabel = (p) => `<span class="pv${p.border ? ' gold' : ''}" style="width:${(p.w * PAPER_PX).toFixed(1)}px;height:${(p.h * PAPER_PX).toFixed(1)}px${toneBg(here(p.id))}" aria-hidden="true"></span><span class="pn">${p.name}</span><span class="pd">${(p.w / 10).toFixed(1).replace(/\.0$/, '')}×${(p.h / 10).toFixed(1).replace(/\.0$/, '')} cm</span>`;
 // 新しい紙: the same paper again (undo brings the work back) or another paper (it can't come back)
-function newSheet() { setSheetShare(null); eng.clearSheet(); tlClear(dip.L); dip.L = 1; dipNote(); paintDip(); inked = false; paintInkUI(); sheetChanged = true; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); }
+function newSheet() { setSheetShare(null); eng.clearSheet(); tlClear(dip.L); dip.L = 1; dipNote(); paintDip(); inked = false; paintInkUI(); sheetChanged = true; workV++; updateUndo(); kick(); toast('新しい紙にしました。取り消しで戻せます'); }
 async function startPaper(v, { ask = true, tone = S.tone } = {}) {
   if (brush) return;
   const has = eng && (eng.canUndo() || inked), same = v === S.paper && tone === S.tone, to = paperOf(v, tone).name, wasDark = isDark(S);
@@ -1108,7 +1108,7 @@ async function startPaper(v, { ask = true, tone = S.tone } = {}) {
     if (!ok) { paintPaper(); paintTone(); return; }
   }
   if (same) { if (has) newSheet(); return; }
-  dip.L = 1; paintDip(); S.paper = v; S.tone = tone; save(); setSheetShare(null); setupPaper(); tlReset(); inked = false; paintInkUI(); sheetChanged = true; renderDock(); paperNote(); paintPaper(); paintTone(); paintPaperBtn(); paintDip();
+  dip.L = 1; paintDip(); S.paper = v; S.tone = tone; save(); setSheetShare(null); setupPaper(); tlReset(); inked = false; paintInkUI(); sheetChanged = true; workV++; renderDock(); paperNote(); paintPaper(); paintTone(); paintPaperBtn(); paintDip();
   if (wasDark !== isDark(S) && ['sumi', 'shiro'].includes(inkId())) toast(isDark(S) ? '濃い紙に合わせて、白墨にしました' : '黒い墨に戻しました');
 }
 const paintPaper = segment('sPaper', () => Object.values(PAPERS).map(p => [p.id, paperLabel(p)]), () => S.paper, v => { if (v !== S.paper) startPaper(v); });
@@ -1164,31 +1164,49 @@ const fileStamp = () => { const d = new Date(), pad = (n) => String(n).padStart(
 const SAVE_FMTS = [['png8', 'PNG', 'image/png', 'png'], ['gif', 'GIF', 'image/gif', 'gif'], ['mp4', 'MP4', 'video/mp4', 'mp4']]
   .filter(([k]) => (k !== 'png8' || canPalettePNG) && (k !== 'mp4' || canMP4));
 if (!SAVE_FMTS.some(f => f[0] === S.saveFmt)) S.saveFmt = SAVE_FMTS[0][0];
-let saveCanvas = null, saveTicket = 0, saveCache = {};
+/* What was made stays while the work is the same (saveKey), so opening the sheet again shows it at once; a file
+   still being made when the sheet closes is finished and kept too. saveCache: format -> { p: promise, b: file, pct } */
+var workV = 0; // counts every change to the work
+let saveCanvas = null, saveTicket = 0, saveCache = {}, saveKey = '', saveWet = false, saveShown = null;
+const workKey = () => JSON.stringify([workV, S.paper, S.tone, S.seal, S.seal.on && !S.seal.text ? S.guide.name : '']);
+const saveNoteText = (pct) => `書き順を再生しています… ${Math.round(pct * 100)}%`;
 const saveFmtPaint = segment('saveFmt', SAVE_FMTS.map(f => [f[0], f[1]]), () => S.saveFmt, v => { S.saveFmt = v; save(); encodeForSave(); });
+// which of the two buttons this format will get, known before the file is, so nothing moves when it arrives
+function saveButtons(fmt) {
+  const f = SAVE_FMTS.find(x => x[0] === fmt) || SAVE_FMTS[0]; let can = false;
+  try { can = OWN_SITE && !!navigator.canShare && navigator.canShare({ files: [new File([new Uint8Array(1)], `a.${f[3]}`, { type: f[2] })] }); } catch (e) { /* no */ }
+  $('savePhotos').hidden = !can; $('saveGo').hidden = can || !(dl || OWN_SITE);
+}
 async function encodeForSave() {
   if (!saveCanvas) return;
   const go = $('saveGo'), note = $('saveNote'), img = $('prevImg'), t = ++saveTicket;
-  go.disabled = true; $('savePhotos').disabled = true; note.textContent = '画像をつくっています…';
-  await new Promise(r => setTimeout(r, 30));
+  const ready = saveCache[S.saveFmt] && saveCache[S.saveFmt].b;
+  if (!ready) {
+    go.disabled = true; $('savePhotos').disabled = true; note.textContent = '画像をつくっています…'; saveButtons(S.saveFmt);
+    await new Promise(r => setTimeout(r, 30));
+    if (t !== saveTicket) return;
+  }
   const fmt = S.saveFmt, anim = fmt === 'gif' || fmt === 'mp4', vid = $('prevVid');
   if (anim && !tlHasStrokes() && !tl.base) { note.textContent = '書き順の記録がありません。この機能を入れてから書いた分が動画になります。'; go.hidden = true; $('savePhotos').hidden = true; return; }
-  let b = saveCache[fmt];
-  if (!b) {
-    try {
-      b = anim ? await makeTimelapse(fmt, (p) => { if (t === saveTicket) note.textContent = `書き順を再生しています… ${Math.round(p * 100)}%`; })
-        : await encodeImage(saveCanvas, fmt);
-    } catch (e) { b = null; }
-    if (t !== saveTicket) return;
-    if (!b) { note.textContent = 'この端末では作れませんでした。'; go.hidden = true; $('savePhotos').hidden = true; return; }
-    saveCache[fmt] = b;
-  }
+  const cache = saveCache; // a change of the work starts another one
+  let c = cache[fmt];
+  if (!c) {
+    c = cache[fmt] = { pct: 0 };
+    c.p = (anim ? makeTimelapse(fmt, (p) => { c.pct = p; if (c === saveCache[S.saveFmt] && !c.b) note.textContent = saveNoteText(p); }) : encodeImage(saveCanvas, fmt))
+      .catch(() => null).then(x => { c.b = x; if (!x) delete cache[fmt]; return x; });
+  } else if (anim && !c.b) note.textContent = saveNoteText(c.pct);
+  const b = c.b || await c.p;
+  if (t !== saveTicket) return;
+  if (!b) { note.textContent = 'この端末では作れませんでした。'; go.hidden = true; $('savePhotos').hidden = true; return; }
   blob = b;
-  if (blobUrl) URL.revokeObjectURL(blobUrl);
-  blobUrl = URL.createObjectURL(blob);
   const isVid = blob.type.startsWith('video/');
-  img.hidden = isVid; vid.hidden = !isVid;
-  if (isVid) { vid.src = blobUrl; vid.play().catch(() => {}); } else { vid.removeAttribute('src'); img.src = blobUrl; }
+  if (saveShown !== b) { // the same file still on show is left alone
+    const oldUrl = blobUrl, url = blobUrl = URL.createObjectURL(b); saveShown = b;
+    if (oldUrl) setTimeout(() => URL.revokeObjectURL(oldUrl), 1000);
+    if (isVid) { vid.src = url; vid.onloadeddata = () => { if (saveShown === b) { img.hidden = true; vid.hidden = false; } }; }
+    else { const im = new Image(); im.src = url; try { await im.decode(); } catch (e) { /* shown all the same */ } if (saveShown !== b) return; vid.hidden = true; vid.removeAttribute('src'); img.hidden = false; img.src = url; }
+  }
+  if (isVid) vid.play().catch(() => {});
   const f = SAVE_FMTS.find(x => x[0] === fmt) || SAVE_FMTS[0];
   const what = anim ? `書き順の${f[1]}（6秒以内）` : `${saveCanvas.width} × ${saveCanvas.height} px の${f[1]}`;
   const info = `${what} ・ ${fmtSize(blob.size)}`;
@@ -1202,14 +1220,28 @@ async function encodeForSave() {
 }
 async function openSave() {
   if (!eng || brush || !inked) return;
+  const key = workKey(), same = key === saveKey && !!saveCanvas, kept = same && !saveWet, img = $('prevImg'), vid = $('prevVid');
+  img.style.aspectRatio = vid.style.aspectRatio = `${eng.W} / ${eng.H}`;
+  if (same && saveWet) delete saveCache.png8; // the still was taken from wet ink: take it again
+  if (!(same && saveCache[S.saveFmt] && saveCache[S.saveFmt].b)) {
+    // until the file is there, the work as it is now, never the one before it
+    vid.hidden = true; vid.removeAttribute('src'); vid.load(); img.hidden = false;
+    img.src = workCanvas(Math.min(1, 640 / eng.H)).toDataURL('image/jpeg', 0.85); needDraw = true; saveShown = null;
+  }
   showSheet('saveSheet'); saveFmtPaint();
-  $('saveGo').disabled = true; $('saveNote').textContent = '画像をつくっています…';
+  const made = same && saveCache[S.saveFmt] && saveCache[S.saveFmt].b;
+  if (kept || made) await encodeForSave(); // at once, nothing to wait for
+  if (kept) return;
+  if (!same) { saveCache = {}; saveKey = key; saveCanvas = null; }
+  const t = ++saveTicket;
+  if (!made) { $('saveGo').disabled = $('savePhotos').disabled = true; $('saveNote').textContent = '画像をつくっています…'; saveButtons(S.saveFmt); }
   await new Promise(r => setTimeout(r, 30));
+  if (t !== saveTicket) return;
+  saveWet = eng.isBusy();
   const sc = Math.min(coarse ? 1.5 : 2, 4096 / eng.H, 4096 / eng.W);
-  saveCanvas = workCanvas(sc); saveCache = {};
-  $('prevImg').style.aspectRatio = $('prevVid').style.aspectRatio = `${saveCanvas.width} / ${saveCanvas.height}`;
+  saveCanvas = workCanvas(sc);
   needDraw = true; kick();
-  await encodeForSave();
+  if (!made) await encodeForSave();
 }
 const extOf = (b) => ({ 'image/png': 'png', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/webm': 'webm', 'image/webp': 'webp' })[b.type] || 'png';
 function shareFile() {

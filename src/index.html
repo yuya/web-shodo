@@ -344,6 +344,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 .shares button.dan{color:var(--danger,#ff3b30)}
 .btn.sec{background:var(--fill-2);color:var(--accent-text);margin-top:10px}
 .btn:disabled{opacity:.45}
+#saveSheet .prev{height:min(52dvh,520px)}
 .prev.ogprev{aspect-ratio:1200/630;width:100%;object-fit:cover;background:var(--fill-2)}
 .btn:disabled{opacity:.5}
 .tips{margin:0;padding:0;list-style:none}
@@ -481,7 +482,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     <img class="prev" id="prevImg" alt="書いた作品のプレビュー">
     <video class="prev" id="prevVid" hidden muted loop autoplay playsinline aria-label="書き順のタイムラプス"></video>
     <div class="grp" style="margin-top:14px"><div class="r"><span id="saveFmtL">形式</span><div class="seg sm" id="saveFmt" role="radiogroup" aria-labelledby="saveFmtL"></div></div></div>
-    <p class="foot" id="saveNote" style="text-align:center;margin:12px 8px 14px"></p>
+    <p class="foot" id="saveNote" style="text-align:center;margin:12px 8px 14px;min-height:2.9em"></p>
     <button class="btn pri" id="savePhotos" hidden>写真に保存</button>
     <button class="btn pri" id="saveGo">保存</button>
   </div>
