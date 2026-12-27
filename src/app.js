@@ -673,7 +673,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (ptrs.size === 1 && !gesture) { beginStroke(e); if (brush) { inkLv(); inkLvNear(x, y); } return; }
   if (ptrs.size >= 2) {
     // a second finger right after the first: it was a gesture, not a stroke
-    if (brush && strokeInfo && performance.now() - strokeInfo.t < 220 && strokeInfo.moved < 14) cancelStroke();
+    // (a finger that has hardly moved wasn't writing, however long ago it landed; one just landed may have slid a little)
+    if (brush && strokeInfo && strokeInfo.moved < (performance.now() - strokeInfo.t < 220 ? 24 : 9)) cancelStroke();
     if (!brush && !gesture) startGesture();
     else if (gesture) { gesture.count = Math.max(gesture.count, ptrs.size); resetGestureBase(); }
   }
@@ -713,7 +714,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function centroid() { let x = 0, y = 0; for (const p of ptrs.values()) { x += p.x; y += p.y; } return [x / ptrs.size, y / ptrs.size]; }
 function spread() { const a = [...ptrs.values()]; return a.length < 2 ? 1 : Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
-function startGesture() { gesture = { t: performance.now(), count: ptrs.size, travel: 0 }; resetGestureBase(); }
+function startGesture() { gesture = { t: performance.now(), count: ptrs.size, travel: 0, view0: [view.z, view.px, view.py] }; resetGestureBase(); }
 function resetGestureBase() {
   const [mx, my] = centroid();
   Object.assign(gesture, { m0: [mx, my], d0: spread(), z0: view.z, u: [(mx - view.rect.x) / view.rect.s, (my - view.rect.y) / view.rect.s] });
@@ -721,7 +722,7 @@ function resetGestureBase() {
 function moveGesture() {
   const g = gesture, [mx, my] = centroid();
   g.travel = Math.max(g.travel, Math.hypot(mx - g.m0[0], my - g.m0[1]), Math.abs(spread() - g.d0));
-  if (g.travel < 8 && performance.now() - g.t < 250) return;
+  if (g.travel < 18 && performance.now() - g.t < 300) return; // may still be a tap: two fingers never land or lift quite still
   view.z = clamp(g.z0 * (ptrs.size >= 2 ? spread() / g.d0 : 1), 1, 8);
   const s = view.rect.fit * view.z, w = eng.kind.w * s, h = eng.kind.h * s;
   view.px = mx - g.u[0] * s + w / 2 - view.sw / 2; view.py = my - g.u[1] * s + h / 2 - view.sh / 2;
@@ -729,7 +730,8 @@ function moveGesture() {
 }
 function endGesture() {
   const g = gesture; gesture = null;
-  if (g.travel < 10 && performance.now() - g.t < 350) {
+  if (g.travel < 18 && performance.now() - g.t < 600) {
+    if (g.count >= 2) { [view.z, view.px, view.py] = g.view0; placePaper(); } // a tap leaves the view as it was
     if (g.count >= 3) { if (doRedo()) toast('やり直しました'); }
     else if (g.count === 2) { if (doUndo()) toast('一画取り消しました'); }
   }
